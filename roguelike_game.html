@@ -1,0 +1,2842 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>地牢探险 Roguelike</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #1a1a2e;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 1024px;
+            height: 768px;
+            background-color: #0f0f1a;
+            border: 4px solid #333;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.8);
+        }
+
+        #gameCanvas {
+            display: block;
+            background-color: #2d2d44;
+        }
+
+        #uiCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+        }
+
+        #shopPanel {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(30, 30, 50, 0.95);
+            border: 3px solid #ffd700;
+            border-radius: 15px;
+            padding: 30px;
+            display: none;
+            pointer-events: auto;
+            min-width: 400px;
+            z-index: 100;
+        }
+
+        #shopPanel h2 {
+            color: #ffd700;
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 28px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        .shopItem {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            margin: 10px 0;
+            background-color: rgba(50, 50, 70, 0.8);
+            border: 2px solid #444;
+            border-radius: 10px;
+            transition: all 0.3s;
+        }
+
+        .shopItem:hover {
+            border-color: #ffd700;
+            transform: scale(1.02);
+        }
+
+        .shopItem .itemName {
+            color: #fff;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .shopItem .itemPrice {
+            color: #ffd700;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .buyButton {
+            background: linear-gradient(180deg, #4a4a6a 0%, #2a2a4a 100%);
+            border: 2px solid #666;
+            color: #fff;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+
+        .buyButton:hover {
+            background: linear-gradient(180deg, #5a5a7a 0%, #3a3a5a 100%);
+            border-color: #ffd700;
+        }
+
+        #closeShop {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: linear-gradient(180deg, #ff4444 0%, #aa2222 100%);
+            border: none;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        #difficultyPanel {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(30, 30, 50, 0.95);
+            border: 3px solid #4488ff;
+            border-radius: 15px;
+            padding: 40px;
+            display: none;
+            pointer-events: auto;
+            min-width: 350px;
+            z-index: 200;
+        }
+
+        #difficultyPanel h2 {
+            color: #4488ff;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 28px;
+        }
+
+        .difficultyButton {
+            background: linear-gradient(180deg, #4a4a6a 0%, #2a2a4a 100%);
+            border: 3px solid #666;
+            color: #fff;
+            padding: 15px 30px;
+            margin: 10px 0;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 18px;
+            font-weight: bold;
+            transition: all 0.3s;
+            width: 100%;
+            display: block;
+        }
+
+        .difficultyButton:hover {
+            transform: scale(1.05);
+        }
+
+        #easyBtn { border-color: #44aa44; }
+        #easyBtn:hover { background: linear-gradient(180deg, #5a8a5a 0%, #3a6a3a 100%); }
+        
+        #normalBtn { border-color: #aa8844; }
+        #normalBtn:hover { background: linear-gradient(180deg, #8a7a5a 0%, #6a5a3a 100%); }
+        
+        #hardBtn { border-color: #aa4444; }
+        #hardBtn:hover { background: linear-gradient(180deg, #8a5a5a 0%, #6a3a3a 100%); }
+
+        #mainMenu, #gameOverScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(15, 15, 26, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+        }
+
+        #mainMenu h1, #gameOverScreen h1 {
+            color: #ff4444;
+            font-size: 48px;
+            margin-bottom: 20px;
+            text-shadow: 3px 3px 6px rgba(0, 0, 0, 0.8);
+        }
+
+        #mainMenu h2, #gameOverScreen h2 {
+            color: #ffd700;
+            font-size: 24px;
+            margin-bottom: 40px;
+        }
+
+        .menuButton {
+            background: linear-gradient(180deg, #4a4a6a 0%, #2a2a4a 100%);
+            border: 3px solid #666;
+            color: #fff;
+            padding: 15px 40px;
+            margin: 10px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 20px;
+            font-weight: bold;
+            transition: all 0.3s;
+            min-width: 200px;
+        }
+
+        .menuButton:hover {
+            background: linear-gradient(180deg, #5a5a7a 0%, #3a3a5a 100%);
+            border-color: #ffd700;
+            transform: scale(1.05);
+        }
+
+        #highScoreDisplay {
+            color: #ffd700;
+            font-size: 20px;
+            margin-top: 30px;
+        }
+
+        #controlsInfo {
+            color: #aaa;
+            font-size: 16px;
+            margin-top: 40px;
+            text-align: center;
+            line-height: 1.6;
+        }
+
+        #pauseScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 150;
+        }
+
+        #pauseScreen h1 {
+            color: #fff;
+            font-size: 48px;
+            margin-bottom: 40px;
+            text-shadow: 3px 3px 6px rgba(0, 0, 0, 0.8);
+        }
+
+        #lowHealthOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background: radial-gradient(ellipse at center, transparent 40%, rgba(255, 0, 0, 0.4) 100%);
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 50;
+        }
+
+        #messageDisplay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            font-size: 32px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            text-align: center;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 60;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="1024" height="768"></canvas>
+        <canvas id="uiCanvas" width="1024" height="768"></canvas>
+        
+        <div id="lowHealthOverlay"></div>
+        <div id="messageDisplay"></div>
+        
+        <div id="difficultyPanel">
+            <h2>选择难度</h2>
+            <button class="difficultyButton" id="easyBtn" onclick="startGameWithDifficulty('easy')">
+                🌱 简单模式<br>
+                <span style="font-size: 14px; color: #88ff88;">敌人血量少，速度慢</span>
+            </button>
+            <button class="difficultyButton" id="normalBtn" onclick="startGameWithDifficulty('normal')">
+                ⚔️ 普通模式<br>
+                <span style="font-size: 14px; color: #ffdd88;">标准挑战</span>
+            </button>
+            <button class="difficultyButton" id="hardBtn" onclick="startGameWithDifficulty('hard')">
+                💀 困难模式<br>
+                <span style="font-size: 14px; color: #ff8888;">敌人血量多，速度快</span>
+            </button>
+            <button class="menuButton" style="margin-top: 20px;" onclick="closeDifficultyPanel()">返回</button>
+        </div>
+        
+        <div id="shopPanel">
+            <button id="closeShop">×</button>
+            <h2>🏪 商店</h2>
+            <div class="shopItem">
+                <div>
+                    <div class="itemName">❤️ 生命药水</div>
+                    <div style="color: #aaa; font-size: 14px;">恢复20点生命值</div>
+                </div>
+                <div class="itemPrice">50 金币</div>
+                <button class="buyButton" onclick="buyItem('health')">购买</button>
+            </div>
+            <div class="shopItem">
+                <div>
+                    <div class="itemName">⚔️ 攻击力升级</div>
+                    <div style="color: #aaa; font-size: 14px;">攻击力 +1</div>
+                </div>
+                <div class="itemPrice">100 金币</div>
+                <button class="buyButton" onclick="buyItem('attack')">购买</button>
+            </div>
+        </div>
+        
+        <div id="mainMenu">
+            <h1>⚔️ 地牢探险 ⚔️</h1>
+            <h2>Roguelike</h2>
+            <button class="menuButton" onclick="showDifficultyPanel()">开始游戏</button>
+            <button class="menuButton" onclick="exitGame()">退出游戏</button>
+            <div id="highScoreDisplay">最高分: 0</div>
+            <div id="controlsInfo">
+                操作说明：<br>
+                WASD - 移动<br>
+                鼠标点击 - 攻击<br>
+                ESC - 暂停游戏
+            </div>
+        </div>
+        
+        <div id="gameOverScreen" style="display: none;">
+            <h1>💀 游戏结束 💀</h1>
+            <h2 id="finalScore">得分: 0</h2>
+            <h2 id="finalLevel">等级: 1</h2>
+            <button class="menuButton" onclick="restartGame()">再来一次</button>
+            <button class="menuButton" onclick="backToMenu()">返回菜单</button>
+        </div>
+        
+        <div id="pauseScreen">
+            <h1>⏸️ 游戏暂停</h1>
+            <button class="menuButton" onclick="resumeGame()">继续游戏</button>
+            <button class="menuButton" onclick="backToMenu()">返回菜单</button>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 伤害数字系统 ====================
+        let damageNumbers = [];
+
+        class DamageNumber {
+            constructor(x, y, damage, color = '#ff4444') {
+                this.x = x;
+                this.y = y;
+                this.damage = damage;
+                this.color = color;
+                this.life = 1000;
+                this.maxLife = 1000;
+                this.vy = -2;
+            }
+
+            update(dt) {
+                this.y += this.vy;
+                this.life -= dt;
+                this.vy *= 0.98;
+            }
+
+            draw(ctx) {
+                const alpha = this.life / this.maxLife;
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = this.color;
+                ctx.font = 'bold 20px Arial';
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 3;
+                ctx.strokeText(`-${this.damage}`, this.x, this.y);
+                ctx.fillText(`-${this.damage}`, this.x, this.y);
+                ctx.restore();
+            }
+
+            isDead() {
+                return this.life <= 0;
+            }
+        }
+
+        function showDamageNumber(x, y, damage) {
+            damageNumbers.push(new DamageNumber(x, y, damage));
+        }
+
+        // ==================== 游戏配置 ====================
+        const CONFIG = {
+            CANVAS_WIDTH: 1024,
+            CANVAS_HEIGHT: 768,
+            TILE_SIZE: 32,
+            ROOM_WIDTH: 25,
+            ROOM_HEIGHT: 18,
+            PLAYER_SPEED: 3,
+            ATTACK_COOLDOWN: 500,
+            INVINCIBLE_TIME: 500,
+            ATTACK_RANGE: 80,
+            ATTACK_ANGLE: Math.PI / 2,
+        };
+
+        // ==================== 难度设置 ====================
+        const DIFFICULTY = {
+            easy: {
+                healthMultiplier: 0.6,
+                speedMultiplier: 0.7,
+                damageMultiplier: 0.7,
+                name: '简单'
+            },
+            normal: {
+                healthMultiplier: 1.0,
+                speedMultiplier: 1.0,
+                damageMultiplier: 1.0,
+                name: '普通'
+            },
+            hard: {
+                healthMultiplier: 1.5,
+                speedMultiplier: 1.3,
+                damageMultiplier: 1.5,
+                name: '困难'
+            }
+        };
+
+        let currentDifficulty = 'normal';
+
+        // ==================== 游戏状态 ====================
+        const GameState = {
+            MENU: 'menu',
+            PLAYING: 'playing',
+            PAUSED: 'paused',
+            SHOP: 'shop',
+            GAME_OVER: 'gameOver'
+        };
+
+        // ==================== 房间类型 ====================
+        const RoomType = {
+            START: 'start',
+            COMBAT: 'combat',
+            ELITE: 'elite',
+            SHOP: 'shop',
+            BOSS: 'boss',
+            EMPTY: 'empty'
+        };
+
+        // ==================== 颜色配置 ====================
+        const COLORS = {
+            WALL: '#2a2a3e',
+            FLOOR_START: '#2a3a4a',
+            FLOOR_COMBAT: '#3a3a4a',
+            FLOOR_ELITE: '#4a3a4a',
+            FLOOR_SHOP: '#4a4a3a',
+            FLOOR_BOSS: '#4a2a2a',
+            PLAYER: '#4a90d9',
+            SLIME: '#4a9a4a',
+            SKELETON: '#d0d0d0',
+            MAGE: '#8a4a9a',
+            BOSS: '#aa3a3a',
+            GOLD: '#ffd700',
+            HEALTH: '#ff4444',
+            CHEST: '#daa520',
+            FIREBALL: '#ff6600',
+            DOOR: '#8b4513',
+        };
+
+        // ==================== 全局变量 ====================
+        let canvas, ctx, uiCanvas, uiCtx;
+        let gameState = GameState.MENU;
+        let highScore = 0;
+        let lastTime = 0;
+        let deltaTime = 0;
+
+        let player = null;
+        let enemies = [];
+        let items = [];
+        let projectiles = [];
+        let particles = [];
+        let map = null;
+        let currentRoom = null;
+        let exploredRooms = new Set();
+
+        let keys = {};
+        let mouseX = 0, mouseY = 0;
+        let mouseClicked = false;
+
+        let messageTimer = 0;
+        let currentMessage = '';
+
+        let transitionAlpha = 0;
+        let isTransitioning = false;
+        let targetRoomX = 0, targetRoomY = 0;
+        let transitionDirection = null;
+        let transitionMessage = '';
+        
+        let cameraX = 0, cameraY = 0;
+        let targetCameraX = 0, targetCameraY = 0;
+        const CAMERA_SMOOTHING = 0.15;
+
+        // ==================== 工具函数 ====================
+        function randomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        function randomFloat(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        function distance(x1, y1, x2, y2) {
+            return Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+        }
+
+        function normalizeAngle(angle) {
+            while (angle > Math.PI) angle -= 2 * Math.PI;
+            while (angle < -Math.PI) angle += 2 * Math.PI;
+            return angle;
+        }
+
+        // ==================== 难度面板 ====================
+        function showDifficultyPanel() {
+            document.getElementById('mainMenu').style.display = 'none';
+            document.getElementById('difficultyPanel').style.display = 'block';
+        }
+
+        function closeDifficultyPanel() {
+            document.getElementById('difficultyPanel').style.display = 'none';
+            document.getElementById('mainMenu').style.display = 'flex';
+        }
+
+        function startGameWithDifficulty(difficulty) {
+            currentDifficulty = difficulty;
+            document.getElementById('difficultyPanel').style.display = 'none';
+            
+            try {
+                startGame();
+            } catch (error) {
+                showError('初始化游戏失败: ' + error.message);
+            }
+        }
+
+        function exitGame() {
+            if (confirm('确定要退出游戏吗？')) {
+                window.close();
+                showMessage('请手动关闭浏览器标签页');
+            }
+        }
+
+        // ==================== 本地存储 ====================
+        function loadHighScore() {
+            try {
+                const saved = localStorage.getItem('roguelike_highscore');
+                if (saved) {
+                    highScore = parseInt(saved);
+                    document.getElementById('highScoreDisplay').textContent = `最高分: ${highScore}`;
+                }
+            } catch (e) {
+                console.warn('无法读取本地存储:', e);
+            }
+        }
+
+        function saveHighScore(score) {
+            try {
+                if (score > highScore) {
+                    highScore = score;
+                    localStorage.setItem('roguelike_highscore', highScore);
+                    document.getElementById('highScoreDisplay').textContent = `最高分: ${highScore}`;
+                }
+            } catch (e) {
+                console.warn('无法保存本地存储:', e);
+            }
+        }
+
+        // ==================== 消息系统 ====================
+        function showMessage(text) {
+            console.log('游戏消息:', text);
+            currentMessage = text;
+            messageTimer = 2000;
+            const msgDiv = document.getElementById('messageDisplay');
+            msgDiv.textContent = text;
+            msgDiv.style.opacity = '1';
+        }
+
+        function updateMessage(dt) {
+            if (messageTimer > 0) {
+                messageTimer -= dt;
+                if (messageTimer <= 0) {
+                    document.getElementById('messageDisplay').style.opacity = '0';
+                    currentMessage = '';
+                }
+            }
+        }
+
+        function showError(text) {
+            console.error('游戏错误:', text);
+            showMessage('错误: ' + text);
+        }
+
+        function getWorldMouseX() {
+            return mouseX + cameraX;
+        }
+
+        function getWorldMouseY() {
+            return mouseY + cameraY;
+        }
+
+        // ==================== 粒子系统 ====================
+        class Particle {
+            constructor(x, y, color, vx, vy, life, size) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.vx = vx;
+                this.vy = vy;
+                this.life = life;
+                this.maxLife = life;
+                this.size = size;
+            }
+
+            update(dt) {
+                this.x += this.vx * dt / 16;
+                this.y += this.vy * dt / 16;
+                this.life -= dt;
+                this.vx *= 0.98;
+                this.vy *= 0.98;
+            }
+
+            draw(ctx) {
+                const alpha = this.life / this.maxLife;
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size * alpha, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            isDead() {
+                return this.life <= 0;
+            }
+        }
+
+        function createParticles(x, y, color, count, spread = 5) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = randomFloat(1, spread);
+                particles.push(new Particle(
+                    x, y, color,
+                    Math.cos(angle) * speed,
+                    Math.sin(angle) * speed,
+                    randomFloat(300, 600),
+                    randomFloat(2, 5)
+                ));
+            }
+        }
+
+        function createSwordParticles(x, y, angle) {
+            for (let i = 0; i < 15; i++) {
+                const offsetAngle = angle + randomFloat(-0.5, 0.5);
+                const dist = randomFloat(20, 60);
+                const px = x + Math.cos(offsetAngle) * dist;
+                const py = y + Math.sin(offsetAngle) * dist;
+                particles.push(new Particle(
+                    px, py, '#ffffff',
+                    Math.cos(offsetAngle) * randomFloat(1, 3),
+                    Math.sin(offsetAngle) * randomFloat(1, 3),
+                    randomFloat(200, 400),
+                    randomFloat(3, 6)
+                ));
+            }
+        }
+
+        function createFireballParticles(x, y) {
+            createParticles(x, y, '#ff6600', 5, 3);
+            createParticles(x, y, '#ffaa00', 3, 2);
+        }
+
+        function createHitParticles(x, y) {
+            createParticles(x, y, '#ff4444', 10, 6);
+        }
+
+        function createGoldParticles(x, y) {
+            createParticles(x, y, '#ffd700', 8, 4);
+        }
+
+        function createHealParticles(x, y) {
+            createParticles(x, y, '#44ff44', 12, 3);
+        }
+
+        // ==================== 玩家类 ====================
+        class Player {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 24;
+                this.height = 28;
+                this.maxHealth = 60;
+                this.health = 60;
+                this.attackPower = 5;
+                this.level = 1;
+                this.exp = 0;
+                this.expToNext = 30;
+                this.gold = 0;
+                this.attackCooldown = 0;
+                this.invincibleTimer = 0;
+                this.attackAngle = 0;
+                this.isAttacking = false;
+                this.attackAnimTime = 0;
+                this.facingAngle = 0;
+            }
+
+            update(dt) {
+                let dx = 0, dy = 0;
+                if (keys['w'] || keys['W'] || keys['ArrowUp']) dy -= 1;
+                if (keys['s'] || keys['S'] || keys['ArrowDown']) dy += 1;
+                if (keys['a'] || keys['A'] || keys['ArrowLeft']) dx -= 1;
+                if (keys['d'] || keys['D'] || keys['ArrowRight']) dx += 1;
+
+                if (dx !== 0 || dy !== 0) {
+                    const len = Math.sqrt(dx * dx + dy * dy);
+                    dx /= len;
+                    dy /= len;
+                    this.facingAngle = Math.atan2(dy, dx);
+                }
+
+                const newX = this.x + dx * CONFIG.PLAYER_SPEED;
+                const newY = this.y + dy * CONFIG.PLAYER_SPEED;
+
+                if (!this.checkCollision(newX, this.y)) {
+                    this.x = newX;
+                }
+                if (!this.checkCollision(this.x, newY)) {
+                    this.y = newY;
+                }
+
+                if (this.attackCooldown > 0) {
+                    this.attackCooldown -= dt;
+                }
+
+                if (this.invincibleTimer > 0) {
+                    this.invincibleTimer -= dt;
+                }
+
+                if (this.attackAnimTime > 0) {
+                    this.attackAnimTime -= dt;
+                    if (this.attackAnimTime <= 0) {
+                        this.isAttacking = false;
+                    }
+                }
+
+                if (mouseClicked && this.attackCooldown <= 0) {
+                    this.attack();
+                }
+
+                this.checkDoorCollision();
+            }
+
+            checkCollision(x, y) {
+                const room = currentRoom;
+                if (!room) return false;
+
+                const left = x - this.width / 2;
+                const right = x + this.width / 2;
+                const top = y - this.height / 2;
+                const bottom = y + this.height / 2;
+
+                const tileLeft = Math.floor(left / CONFIG.TILE_SIZE);
+                const tileRight = Math.floor(right / CONFIG.TILE_SIZE);
+                const tileTop = Math.floor(top / CONFIG.TILE_SIZE);
+                const tileBottom = Math.floor(bottom / CONFIG.TILE_SIZE);
+
+                for (let ty = tileTop; ty <= tileBottom; ty++) {
+                    for (let tx = tileLeft; tx <= tileRight; tx++) {
+                        if (room.isWall(tx, ty)) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            checkDoorCollision() {
+                const room = currentRoom;
+                if (!room) return;
+
+                const doors = room.getDoors();
+                for (const door of doors) {
+                    if (!room.cleared && room.type !== RoomType.START && room.type !== RoomType.SHOP) {
+                        continue;
+                    }
+
+                    const dist = distance(this.x, this.y, door.x * CONFIG.TILE_SIZE + 16, door.y * CONFIG.TILE_SIZE + 16);
+                    if (dist < 40) {
+                        this.moveToRoom(door.dir);
+                    }
+                }
+            }
+
+            moveToRoom(direction) {
+                if (isTransitioning) return;
+
+                let newX = map.playerRoomX;
+                let newY = map.playerRoomY;
+
+                switch (direction) {
+                    case 'left': newX--; break;
+                    case 'right': newX++; break;
+                    case 'up': newY--; break;
+                    case 'down': newY++; break;
+                }
+
+                if (newX < 0 || newX >= 5 || newY < 0 || newY >= 5) return;
+                if (!map.rooms[newY] || !map.rooms[newY][newX]) return;
+                if (map.rooms[newY][newX].type === RoomType.EMPTY) return;
+
+                const targetRoom = map.rooms[newY][newX];
+                let message = '';
+                switch (targetRoom.type) {
+                    case RoomType.COMBAT: message = '进入战斗房间...'; break;
+                    case RoomType.ELITE: message = '进入精英房间...'; break;
+                    case RoomType.SHOP: message = '进入商店...'; break;
+                    case RoomType.BOSS: message = '进入Boss房间...'; break;
+                    case RoomType.START: message = '返回起始房间...'; break;
+                    default: message = '进入新房间...';
+                }
+
+                transitionDirection = direction;
+                transitionMessage = message;
+                targetRoomX = newX;
+                targetRoomY = newY;
+                isTransitioning = true;
+                transitionAlpha = 0;
+            }
+
+            attack() {
+                if (typeof this.attackCooldown === 'undefined') {
+                    console.log('attack: attackCooldown 未定义');
+                    return;
+                }
+                
+                this.attackCooldown = CONFIG.ATTACK_COOLDOWN;
+                this.isAttacking = true;
+                this.attackAnimTime = 200;
+
+                const centerX = this.x;
+                const centerY = this.y;
+                const worldMouseX = getWorldMouseX();
+                const worldMouseY = getWorldMouseY();
+                this.attackAngle = Math.atan2(worldMouseY - centerY, worldMouseX - centerX);
+
+                createSwordParticles(centerX, centerY, this.attackAngle);
+
+                const damage = typeof this.attackPower === 'number' ? this.attackPower : 5;
+                
+                for (const enemy of enemies) {
+                    if (!enemy || typeof enemy.takeDamage !== 'function') continue;
+                    
+                    const dist = distance(centerX, centerY, enemy.x, enemy.y);
+                    if (dist > CONFIG.ATTACK_RANGE) continue;
+
+                    const angleToEnemy = Math.atan2(enemy.y - centerY, enemy.x - centerX);
+                    let angleDiff = normalizeAngle(angleToEnemy - this.attackAngle);
+
+                    if (Math.abs(angleDiff) <= CONFIG.ATTACK_ANGLE / 2) {
+                        enemy.takeDamage(damage);
+                        createHitParticles(enemy.x, enemy.y);
+                        showDamageNumber(enemy.x, enemy.y - 20, damage);
+                    }
+                }
+            }
+
+            takeDamage(amount) {
+                if (this.invincibleTimer > 0) return;
+
+                this.health -= amount;
+                this.invincibleTimer = CONFIG.INVINCIBLE_TIME;
+                createHitParticles(this.x, this.y);
+
+                if (this.health <= 0) {
+                    this.health = 0;
+                    gameOver();
+                }
+
+                updateLowHealthOverlay();
+            }
+
+            gainExp(amount) {
+                this.exp += amount;
+                if (this.exp >= this.expToNext) {
+                    this.levelUp();
+                }
+            }
+
+            levelUp() {
+                this.level++;
+                this.exp -= this.expToNext;
+                this.expToNext = Math.floor(this.expToNext * 1.5);
+                this.attackPower += 1;
+                this.health = this.maxHealth;
+                showMessage(`升级! 等级 ${this.level}`);
+                createHealParticles(this.x, this.y);
+                updateLowHealthOverlay();
+            }
+
+            addGold(amount) {
+                this.gold += amount;
+                createGoldParticles(this.x, this.y);
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                if (this.invincibleTimer > 0 && Math.floor(this.invincibleTimer / 100) % 2 === 0) {
+                    ctx.globalAlpha = 0.5;
+                }
+
+                ctx.fillStyle = COLORS.PLAYER;
+                ctx.fillRect(-12, -14, 24, 28);
+
+                ctx.fillStyle = '#6ab0f3';
+                ctx.fillRect(-10, -12, 20, 8);
+
+                ctx.fillStyle = '#333';
+                ctx.fillRect(-7, -10, 5, 3);
+                ctx.fillRect(2, -10, 5, 3);
+
+                ctx.fillStyle = '#3a70a0';
+                ctx.fillRect(-10, 0, 20, 14);
+
+                ctx.restore();
+
+                if (this.isAttacking) {
+                    this.drawAttackSword(ctx);
+                }
+
+                this.drawLevelIndicator(ctx);
+            }
+
+            drawAttackSword(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.attackAngle);
+
+                const progress = 1 - (this.attackAnimTime / 200);
+                const arcStart = -Math.PI / 4 + progress * Math.PI / 2;
+                const arcEnd = Math.PI / 4 + progress * Math.PI / 2;
+
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.lineWidth = 4;
+                ctx.lineCap = 'round';
+
+                ctx.beginPath();
+                ctx.arc(0, 0, 50, arcStart, arcEnd);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#cccccc';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(15, -2);
+                ctx.lineTo(55, 0);
+                ctx.lineTo(50, 2);
+                ctx.lineTo(15, 3);
+                ctx.closePath();
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            drawLevelIndicator(ctx) {
+                ctx.save();
+                ctx.fillStyle = '#ffd700';
+                ctx.font = 'bold 12px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(`Lv.${this.level}`, this.x, this.y - 25);
+                ctx.restore();
+            }
+        }
+
+        // ==================== 敌人基类 ====================
+        class Enemy {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type;
+                this.width = 24;
+                this.height = 24;
+                
+                const diff = DIFFICULTY[currentDifficulty];
+                this.maxHealth = Math.floor(20 * diff.healthMultiplier);
+                this.health = this.maxHealth;
+                this.attack = Math.floor(10 * diff.damageMultiplier);
+                this.speed = 1.5 * diff.speedMultiplier;
+                
+                this.attackCooldown = 0;
+                this.state = 'idle';
+                this.targetX = x;
+                this.targetY = y;
+                this.expValue = 10;
+                this.goldValue = 5;
+            }
+
+            update(dt) {
+                if (!player) return;
+
+                if (this.attackCooldown > 0) {
+                    this.attackCooldown -= dt;
+                }
+
+                this.updateAI(dt);
+            }
+
+            updateAI(dt) {
+                const distToPlayer = distance(this.x, this.y, player.x, player.y);
+                this.moveTowards(player.x, player.y, dt);
+
+                if (distToPlayer < 30 && this.attackCooldown <= 0) {
+                    this.performAttack();
+                }
+            }
+
+            moveTowards(targetX, targetY, dt) {
+                const dx = targetX - this.x;
+                const dy = targetY - this.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+
+                if (dist > 0) {
+                    const moveX = (dx / dist) * this.speed;
+                    const moveY = (dy / dist) * this.speed;
+
+                    const newX = this.x + moveX;
+                    const newY = this.y + moveY;
+
+                    if (!this.checkCollision(newX, this.y)) {
+                        this.x = newX;
+                    }
+                    if (!this.checkCollision(this.x, newY)) {
+                        this.y = newY;
+                    }
+                }
+            }
+
+            checkCollision(x, y) {
+                const room = currentRoom;
+                if (!room) return false;
+
+                const left = x - this.width / 2;
+                const right = x + this.width / 2;
+                const top = y - this.height / 2;
+                const bottom = y + this.height / 2;
+
+                const tileLeft = Math.floor(left / CONFIG.TILE_SIZE);
+                const tileRight = Math.floor(right / CONFIG.TILE_SIZE);
+                const tileTop = Math.floor(top / CONFIG.TILE_SIZE);
+                const tileBottom = Math.floor(bottom / CONFIG.TILE_SIZE);
+
+                for (let ty = tileTop; ty <= tileBottom; ty++) {
+                    for (let tx = tileLeft; tx <= tileRight; tx++) {
+                        if (room.isWall(tx, ty)) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            performAttack() {
+                player.takeDamage(this.attack);
+                this.attackCooldown = 1000;
+            }
+
+            takeDamage(amount) {
+                this.health -= amount;
+                if (this.health <= 0) {
+                    this.die();
+                }
+            }
+
+            die() {
+                player.gainExp(this.expValue);
+                player.addGold(this.goldValue);
+
+                if (Math.random() < 0.3) {
+                    items.push(new Item(this.x, this.y, 'health'));
+                }
+
+                const index = enemies.indexOf(this);
+                if (index > -1) {
+                    enemies.splice(index, 1);
+                }
+
+                checkRoomCleared();
+            }
+
+            draw(ctx) {
+                this.drawHealthBar(ctx);
+            }
+
+            drawHealthBar(ctx) {
+                const barWidth = 30;
+                const barHeight = 4;
+                const x = this.x - barWidth / 2;
+                const y = this.y - this.height / 2 - 10;
+
+                ctx.fillStyle = '#333';
+                ctx.fillRect(x, y, barWidth, barHeight);
+
+                const healthPercent = this.health / this.maxHealth;
+                ctx.fillStyle = healthPercent > 0.5 ? '#4a4' : healthPercent > 0.25 ? '#aa4' : '#a44';
+                ctx.fillRect(x, y, barWidth * healthPercent, barHeight);
+            }
+        }
+
+        // ==================== 史莱姆 ====================
+        class Slime extends Enemy {
+            constructor(x, y) {
+                super(x, y, 'slime');
+                const diff = DIFFICULTY[currentDifficulty];
+                this.maxHealth = Math.floor(20 * diff.healthMultiplier);
+                this.health = this.maxHealth;
+                this.attack = Math.floor(5 * diff.damageMultiplier);
+                this.speed = 1.2 * diff.speedMultiplier;
+                this.expValue = 10;
+                this.goldValue = 3;
+                this.wobbleTime = 0;
+            }
+
+            update(dt) {
+                super.update(dt);
+                this.wobbleTime += dt;
+            }
+
+            draw(ctx) {
+                ctx.save();
+
+                const wobble = Math.sin(this.wobbleTime / 200) * 0.1;
+                ctx.translate(this.x, this.y);
+                ctx.scale(1 + wobble, 1 - wobble);
+
+                ctx.fillStyle = COLORS.SLIME;
+                ctx.beginPath();
+                ctx.ellipse(0, 2, 14, 10, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#6ac66a';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(-4, -2, 3, 0, Math.PI * 2);
+                ctx.arc(4, -2, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#333';
+                ctx.beginPath();
+                ctx.arc(-4, -2, 1.5, 0, Math.PI * 2);
+                ctx.arc(4, -2, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+
+                super.draw(ctx);
+            }
+        }
+
+        // ==================== 骷髅兵 ====================
+        class Skeleton extends Enemy {
+            constructor(x, y) {
+                super(x, y, 'skeleton');
+                const diff = DIFFICULTY[currentDifficulty];
+                this.maxHealth = Math.floor(25 * diff.healthMultiplier);
+                this.health = this.maxHealth;
+                this.attack = Math.floor(8 * diff.damageMultiplier);
+                this.speed = 2.5 * diff.speedMultiplier;
+                this.expValue = 15;
+                this.goldValue = 5;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                ctx.fillStyle = COLORS.SKELETON;
+                ctx.beginPath();
+                ctx.arc(0, -8, 10, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#333';
+                ctx.beginPath();
+                ctx.arc(-4, -9, 2.5, 0, Math.PI * 2);
+                ctx.arc(4, -9, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#666';
+                ctx.fillRect(-3, -3, 6, 2);
+                ctx.fillRect(-1, -1, 2, 4);
+
+                ctx.fillStyle = COLORS.SKELETON;
+                ctx.fillRect(-8, 0, 16, 4);
+                ctx.fillRect(-6, 4, 12, 4);
+                ctx.fillRect(-8, 8, 6, 10);
+                ctx.fillRect(2, 8, 6, 10);
+
+                ctx.restore();
+
+                super.draw(ctx);
+            }
+        }
+
+        // ==================== 法师 ====================
+        class Mage extends Enemy {
+            constructor(x, y) {
+                super(x, y, 'mage');
+                const diff = DIFFICULTY[currentDifficulty];
+                this.maxHealth = Math.floor(30 * diff.healthMultiplier);
+                this.health = this.maxHealth;
+                this.attack = Math.floor(12 * diff.damageMultiplier);
+                this.speed = 1.0 * diff.speedMultiplier;
+                this.expValue = 20;
+                this.goldValue = 8;
+                this.preferredDistance = 150;
+                this.shootCooldown = 0;
+                this.castAnimTime = 0;
+            }
+
+            update(dt) {
+                if (!player) return;
+
+                if (this.attackCooldown > 0) this.attackCooldown -= dt;
+                if (this.shootCooldown > 0) this.shootCooldown -= dt;
+                if (this.castAnimTime > 0) this.castAnimTime -= dt;
+
+                const distToPlayer = distance(this.x, this.y, player.x, player.y);
+
+                if (distToPlayer < this.preferredDistance - 50) {
+                    this.moveAwayFrom(player.x, player.y, dt);
+                } else if (distToPlayer > this.preferredDistance + 50) {
+                    this.moveTowards(player.x, player.y, dt);
+                }
+
+                if (this.shootCooldown <= 0 && distToPlayer <= 300) {
+                    this.shootFireball();
+                }
+            }
+
+            moveAwayFrom(targetX, targetY, dt) {
+                const dx = this.x - targetX;
+                const dy = this.y - targetY;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+
+                if (dist > 0) {
+                    const moveX = (dx / dist) * this.speed;
+                    const moveY = (dy / dist) * this.speed;
+
+                    if (!this.checkCollision(this.x + moveX, this.y)) {
+                        this.x += moveX;
+                    }
+                    if (!this.checkCollision(this.x, this.y + moveY)) {
+                        this.y += moveY;
+                    }
+                }
+            }
+
+            shootFireball() {
+                this.shootCooldown = 2000;
+                this.castAnimTime = 300;
+
+                const angle = Math.atan2(player.y - this.y, player.x - this.x);
+                projectiles.push(new Fireball(
+                    this.x,
+                    this.y,
+                    angle,
+                    this.attack
+                ));
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                ctx.fillStyle = COLORS.MAGE;
+                ctx.beginPath();
+                ctx.moveTo(-12, -5);
+                ctx.lineTo(-8, 15);
+                ctx.lineTo(8, 15);
+                ctx.lineTo(12, -5);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#6a3a7a';
+                ctx.beginPath();
+                ctx.moveTo(-8, -5);
+                ctx.lineTo(-5, 10);
+                ctx.lineTo(5, 10);
+                ctx.lineTo(8, -5);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#e0e0e0';
+                ctx.beginPath();
+                ctx.arc(0, -10, 8, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = COLORS.MAGE;
+                ctx.beginPath();
+                ctx.moveTo(-10, -12);
+                ctx.lineTo(0, -28);
+                ctx.lineTo(10, -12);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#ff44ff';
+                ctx.beginPath();
+                ctx.arc(-3, -10, 2, 0, Math.PI * 2);
+                ctx.arc(3, -10, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (this.castAnimTime > 0) {
+                    const alpha = this.castAnimTime / 300;
+                    ctx.fillStyle = `rgba(255, 100, 0, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 15 + (1 - alpha) * 10, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+
+                super.draw(ctx);
+            }
+        }
+
+        // ==================== Boss 骷髅王 ====================
+        class BossSkeletonKing extends Enemy {
+            constructor(x, y) {
+                super(x, y, 'boss');
+                const diff = DIFFICULTY[currentDifficulty];
+                this.maxHealth = Math.floor(200 * diff.healthMultiplier);
+                this.health = this.maxHealth;
+                this.attack = Math.floor(15 * diff.damageMultiplier);
+                this.speed = 1.5 * diff.speedMultiplier;
+                this.expValue = 100;
+                this.goldValue = 50;
+                this.width = 48;
+                this.height = 48;
+                this.phase = 1;
+                this.summonCooldown = 0;
+                this.chargeCooldown = 0;
+                this.isCharging = false;
+                this.chargeTargetX = 0;
+                this.chargeTargetY = 0;
+                this.chargeTime = 0;
+            }
+
+            update(dt) {
+                if (!player) return;
+
+                if (this.attackCooldown > 0) this.attackCooldown -= dt;
+                if (this.summonCooldown > 0) this.summonCooldown -= dt;
+                if (this.chargeCooldown > 0) this.chargeCooldown -= dt;
+
+                if (this.health <= this.maxHealth * 0.5 && this.phase === 1) {
+                    this.phase = 2;
+                    this.speed = 2.0 * DIFFICULTY[currentDifficulty].speedMultiplier;
+                    showMessage('骷髅王进入狂暴状态!');
+                }
+
+                if (this.isCharging) {
+                    this.chargeTime -= dt;
+                    const dx = this.chargeTargetX - this.x;
+                    const dy = this.chargeTargetY - this.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+
+                    if (dist > 5 && this.chargeTime > 0) {
+                        const moveX = (dx / dist) * 8;
+                        const moveY = (dy / dist) * 8;
+
+                        if (!this.checkCollision(this.x + moveX, this.y)) {
+                            this.x += moveX;
+                        }
+                        if (!this.checkCollision(this.x, this.y + moveY)) {
+                            this.y += moveY;
+                        }
+
+                        const distToPlayer = distance(this.x, this.y, player.x, player.y);
+                        if (distToPlayer < 40 && this.attackCooldown <= 0) {
+                            this.performAttack();
+                            this.attackCooldown = 500;
+                        }
+                    } else {
+                        this.isCharging = false;
+                    }
+                } else {
+                    const distToPlayer = distance(this.x, this.y, player.x, player.y);
+
+                    if (this.summonCooldown <= 0 && enemies.length < 6) {
+                        this.summonSkeletons();
+                    }
+
+                    if (this.chargeCooldown <= 0 && distToPlayer > 100 && distToPlayer < 300) {
+                        this.startCharge();
+                    } else {
+                        if (distToPlayer > 60) {
+                            this.moveTowards(player.x, player.y, dt);
+                        }
+
+                        if (distToPlayer < 50 && this.attackCooldown <= 0) {
+                            this.performAttack();
+                        }
+                    }
+                }
+            }
+
+            summonSkeletons() {
+                this.summonCooldown = this.phase === 2 ? 5000 : 8000;
+                const summonCount = this.phase === 2 ? 2 : 1;
+
+                showMessage('骷髅王召唤了援军!');
+
+                for (let i = 0; i < summonCount; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = 100;
+                    const sx = this.x + Math.cos(angle) * dist;
+                    const sy = this.y + Math.sin(angle) * dist;
+
+                    if (!this.checkCollision(sx, sy)) {
+                        enemies.push(new Skeleton(sx, sy));
+                    }
+                }
+            }
+
+            startCharge() {
+                this.chargeCooldown = this.phase === 2 ? 3000 : 5000;
+                this.isCharging = true;
+                this.chargeTime = 1000;
+                this.chargeTargetX = player.x;
+                this.chargeTargetY = player.y;
+                showMessage('骷髅王开始冲锋!');
+            }
+
+            performAttack() {
+                player.takeDamage(this.attack);
+                this.attackCooldown = 1500;
+            }
+
+            die() {
+                player.gainExp(this.expValue);
+                player.addGold(this.goldValue);
+
+                items.push(new Item(this.x, this.y, 'chest'));
+
+                for (let i = 0; i < 5; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = randomFloat(30, 80);
+                    items.push(new Item(
+                        this.x + Math.cos(angle) * dist,
+                        this.y + Math.sin(angle) * dist,
+                        'gold'
+                    ));
+                }
+
+                const index = enemies.indexOf(this);
+                if (index > -1) {
+                    enemies.splice(index, 1);
+                }
+
+                showMessage('恭喜! 你击败了骷髅王!');
+                checkRoomCleared();
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                const scale = this.isCharging ? 1.1 : 1;
+                ctx.scale(scale, scale);
+
+                ctx.fillStyle = COLORS.BOSS;
+                ctx.fillRect(-20, -10, 40, 30);
+
+                ctx.fillStyle = '#8a2a2a';
+                ctx.fillRect(-18, -8, 36, 26);
+
+                ctx.fillStyle = COLORS.BOSS;
+                ctx.beginPath();
+                ctx.moveTo(-24, -10);
+                ctx.lineTo(-20, 15);
+                ctx.lineTo(-14, 15);
+                ctx.lineTo(-14, -10);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(14, -10);
+                ctx.lineTo(14, 15);
+                ctx.lineTo(20, 15);
+                ctx.lineTo(24, -10);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#e0e0e0';
+                ctx.beginPath();
+                ctx.arc(0, -22, 16, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffd700';
+                ctx.beginPath();
+                ctx.moveTo(-14, -30);
+                ctx.lineTo(-10, -42);
+                ctx.lineTo(-4, -32);
+                ctx.lineTo(0, -45);
+                ctx.lineTo(4, -32);
+                ctx.lineTo(10, -42);
+                ctx.lineTo(14, -30);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#ff0000';
+                ctx.beginPath();
+                ctx.arc(-6, -22, 4, 0, Math.PI * 2);
+                ctx.arc(6, -22, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffff00';
+                ctx.beginPath();
+                ctx.arc(-6, -22, 2, 0, Math.PI * 2);
+                ctx.arc(6, -22, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (this.isCharging) {
+                    ctx.strokeStyle = 'rgba(255, 0, 0, 0.6)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 35, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+
+            drawHealthBar(ctx) {
+            }
+        }
+
+        // ==================== 火球类 ====================
+        class Fireball {
+            constructor(x, y, angle, damage) {
+                this.x = x;
+                this.y = y;
+                this.angle = angle;
+                this.speed = 5;
+                this.damage = damage;
+                this.radius = 8;
+                this.lifetime = 3000;
+            }
+
+            update(dt) {
+                this.x += Math.cos(this.angle) * this.speed;
+                this.y += Math.sin(this.angle) * this.speed;
+                this.lifetime -= dt;
+
+                if (Math.random() < 0.3) {
+                    createFireballParticles(this.x, this.y);
+                }
+
+                if (player) {
+                    const dist = distance(this.x, this.y, player.x, player.y);
+                    if (dist < this.radius + 12) {
+                        player.takeDamage(this.damage);
+                        this.lifetime = 0;
+                    }
+                }
+
+                if (currentRoom) {
+                    const tileX = Math.floor(this.x / CONFIG.TILE_SIZE);
+                    const tileY = Math.floor(this.y / CONFIG.TILE_SIZE);
+                    if (currentRoom.isWall(tileX, tileY)) {
+                        this.lifetime = 0;
+                        createHitParticles(this.x, this.y);
+                    }
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 12);
+                gradient.addColorStop(0, 'rgba(255, 200, 0, 0.8)');
+                gradient.addColorStop(0.5, 'rgba(255, 100, 0, 0.6)');
+                gradient.addColorStop(1, 'rgba(255, 0, 0, 0)');
+
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(0, 0, 12, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = COLORS.FIREBALL;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffaa00';
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius * 0.6, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            isDead() {
+                return this.lifetime <= 0;
+            }
+        }
+
+        // ==================== 道具类 ====================
+        class Item {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type;
+                this.radius = 12;
+                this.bobTime = Math.random() * Math.PI * 2;
+                this.collected = false;
+            }
+
+            update(dt) {
+                this.bobTime += dt / 200;
+
+                if (player) {
+                    const dist = distance(this.x, this.y, player.x, player.y);
+
+                    if (this.type === 'gold' && dist < 100) {
+                        const angle = Math.atan2(player.y - this.y, player.x - this.x);
+                        const speed = (100 - dist) / 20;
+                        this.x += Math.cos(angle) * speed;
+                        this.y += Math.sin(angle) * speed;
+                    }
+
+                    if (dist < this.radius + 15) {
+                        this.collect();
+                    }
+                }
+            }
+
+            collect() {
+                if (this.collected) return;
+                this.collected = true;
+
+                switch (this.type) {
+                    case 'gold':
+                        player.addGold(randomInt(3, 8));
+                        break;
+                    case 'health':
+                        const healAmount = 20;
+                        player.health = Math.min(player.maxHealth, player.health + healAmount);
+                        showMessage(`恢复 ${healAmount} 生命值!`);
+                        createHealParticles(this.x, this.y);
+                        updateLowHealthOverlay();
+                        break;
+                    case 'chest':
+                        this.openChest();
+                        break;
+                }
+            }
+
+            openChest() {
+                const roll = Math.random();
+                if (roll < 0.5) {
+                    const goldAmount = randomInt(20, 50);
+                    player.addGold(goldAmount);
+                    showMessage(`宝箱: 获得 ${goldAmount} 金币!`);
+                } else {
+                    player.attackPower += 1;
+                    showMessage(`宝箱: 攻击力 +1!`);
+                }
+                createGoldParticles(this.x, this.y);
+            }
+
+            draw(ctx) {
+                const bobOffset = Math.sin(this.bobTime) * 3;
+
+                ctx.save();
+                ctx.translate(this.x, this.y + bobOffset);
+
+                switch (this.type) {
+                    case 'gold':
+                        this.drawGold(ctx);
+                        break;
+                    case 'health':
+                        this.drawHealth(ctx);
+                        break;
+                    case 'chest':
+                        this.drawChest(ctx);
+                        break;
+                }
+
+                ctx.restore();
+            }
+
+            drawGold(ctx) {
+                ctx.fillStyle = COLORS.GOLD;
+                ctx.beginPath();
+                ctx.arc(0, 0, 8, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fff8dc';
+                ctx.beginPath();
+                ctx.arc(-2, -2, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#b8860b';
+                ctx.font = 'bold 10px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('$', 0, 0);
+            }
+
+            drawHealth(ctx) {
+                ctx.fillStyle = COLORS.HEALTH;
+                ctx.beginPath();
+                ctx.moveTo(0, 4);
+                ctx.bezierCurveTo(-8, -2, -8, -8, 0, -4);
+                ctx.bezierCurveTo(8, -8, 8, -2, 0, 4);
+                ctx.fill();
+
+                ctx.fillStyle = '#ff8888';
+                ctx.beginPath();
+                ctx.moveTo(-2, 0);
+                ctx.bezierCurveTo(-5, -3, -5, -5, -2, -4);
+                ctx.bezierCurveTo(-1, -4, -1, -2, -2, 0);
+                ctx.fill();
+            }
+
+            drawChest(ctx) {
+                ctx.fillStyle = COLORS.CHEST;
+                ctx.fillRect(-12, -6, 24, 14);
+
+                ctx.fillStyle = '#cd853f';
+                ctx.fillRect(-10, -4, 20, 10);
+
+                ctx.fillStyle = '#8b4513';
+                ctx.fillRect(-12, -8, 24, 4);
+
+                ctx.fillStyle = '#a0522d';
+                ctx.fillRect(-10, -8, 20, 2);
+
+                ctx.fillStyle = '#ffd700';
+                ctx.fillRect(-3, -4, 6, 8);
+                ctx.beginPath();
+                ctx.arc(0, -2, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            isDead() {
+                return this.collected;
+            }
+        }
+
+        // ==================== 房间类 ====================
+        class Room {
+            constructor(x, y, type) {
+                this.gridX = x;
+                this.gridY = y;
+                this.type = type;
+                this.width = CONFIG.ROOM_WIDTH;
+                this.height = CONFIG.ROOM_HEIGHT;
+                this.tiles = [];
+                this.doors = [];
+                this.cleared = type === RoomType.START || type === RoomType.SHOP;
+                this.explored = false;
+                this.enemiesSpawned = false;
+                
+                for (let ty = 0; ty < this.height; ty++) {
+                    this.tiles[ty] = [];
+                    for (let tx = 0; tx < this.width; tx++) {
+                        if (tx === 0 || tx === this.width - 1 || ty === 0 || ty === this.height - 1) {
+                            this.tiles[ty][tx] = 1;
+                        } else {
+                            this.tiles[ty][tx] = 0;
+                        }
+                    }
+                }
+            }
+
+            setupDoors(gameMap) {
+                this.doors = [];
+
+                if (this.gridX > 0 && gameMap.rooms[this.gridY][this.gridX - 1].type !== RoomType.EMPTY) {
+                    const doorX = 0;
+                    const doorY = Math.floor(this.height / 2);
+                    this.tiles[doorY][doorX] = 2;
+                    this.tiles[doorY - 1][doorX] = 2;
+                    this.doors.push({ x: doorX, y: doorY, dir: 'left' });
+                }
+
+                if (this.gridX < 4 && gameMap.rooms[this.gridY][this.gridX + 1].type !== RoomType.EMPTY) {
+                    const doorX = this.width - 1;
+                    const doorY = Math.floor(this.height / 2);
+                    this.tiles[doorY][doorX] = 2;
+                    this.tiles[doorY - 1][doorX] = 2;
+                    this.doors.push({ x: doorX, y: doorY, dir: 'right' });
+                }
+
+                if (this.gridY > 0 && gameMap.rooms[this.gridY - 1][this.gridX].type !== RoomType.EMPTY) {
+                    const doorX = Math.floor(this.width / 2);
+                    const doorY = 0;
+                    this.tiles[doorY][doorX] = 2;
+                    this.tiles[doorY][doorX - 1] = 2;
+                    this.doors.push({ x: doorX, y: doorY, dir: 'up' });
+                }
+
+                if (this.gridY < 4 && gameMap.rooms[this.gridY + 1][this.gridX].type !== RoomType.EMPTY) {
+                    const doorX = Math.floor(this.width / 2);
+                    const doorY = this.height - 1;
+                    this.tiles[doorY][doorX] = 2;
+                    this.tiles[doorY][doorX - 1] = 2;
+                    this.doors.push({ x: doorX, y: doorY, dir: 'down' });
+                }
+            }
+
+            getDoors() {
+                return this.doors;
+            }
+
+            isWall(x, y) {
+                if (x < 0 || x >= this.width || y < 0 || y >= this.height) return true;
+                const tile = this.tiles[y][x];
+                if (tile === 2) {
+                    return !this.cleared;
+                }
+                return tile === 1;
+            }
+
+            getFloorColor() {
+                switch (this.type) {
+                    case RoomType.START: return COLORS.FLOOR_START;
+                    case RoomType.COMBAT: return COLORS.FLOOR_COMBAT;
+                    case RoomType.ELITE: return COLORS.FLOOR_ELITE;
+                    case RoomType.SHOP: return COLORS.FLOOR_SHOP;
+                    case RoomType.BOSS: return COLORS.FLOOR_BOSS;
+                    default: return COLORS.FLOOR_COMBAT;
+                }
+            }
+
+            spawnEnemies() {
+                if (this.enemiesSpawned) return;
+                this.enemiesSpawned = true;
+
+                enemies = [];
+
+                const centerX = (this.width / 2) * CONFIG.TILE_SIZE;
+                const centerY = (this.height / 2) * CONFIG.TILE_SIZE;
+
+                switch (this.type) {
+                    case RoomType.COMBAT:
+                        const enemyCount = randomInt(2, 4);
+                        for (let i = 0; i < enemyCount; i++) {
+                            const enemyType = Math.random();
+                            let enemy;
+                            const spawnX = centerX + randomFloat(-200, 200);
+                            const spawnY = centerY + randomFloat(-150, 150);
+
+                            if (enemyType < 0.5) {
+                                enemy = new Slime(spawnX, spawnY);
+                            } else if (enemyType < 0.8) {
+                                enemy = new Skeleton(spawnX, spawnY);
+                            } else {
+                                enemy = new Mage(spawnX, spawnY);
+                            }
+
+                            enemies.push(enemy);
+                        }
+                        break;
+
+                    case RoomType.ELITE:
+                        for (let i = 0; i < 2; i++) {
+                            const spawnX = centerX + (i === 0 ? -100 : 100);
+                            const spawnY = centerY;
+
+                            const enemyType = Math.random();
+                            let enemy;
+                            if (enemyType < 0.5) {
+                                enemy = new Skeleton(spawnX, spawnY);
+                                enemy.maxHealth = Math.floor(40 * DIFFICULTY[currentDifficulty].healthMultiplier);
+                                enemy.health = enemy.maxHealth;
+                                enemy.attack = Math.floor(12 * DIFFICULTY[currentDifficulty].damageMultiplier);
+                                enemy.expValue = 25;
+                                enemy.goldValue = 10;
+                            } else {
+                                enemy = new Mage(spawnX, spawnY);
+                                enemy.maxHealth = Math.floor(50 * DIFFICULTY[currentDifficulty].healthMultiplier);
+                                enemy.health = enemy.maxHealth;
+                                enemy.attack = Math.floor(15 * DIFFICULTY[currentDifficulty].damageMultiplier);
+                                enemy.expValue = 30;
+                                enemy.goldValue = 12;
+                            }
+
+                            enemies.push(enemy);
+                        }
+                        break;
+
+                    case RoomType.BOSS:
+                        const boss = new BossSkeletonKing(centerX, centerY - 50);
+                        enemies.push(boss);
+                        break;
+                }
+            }
+
+            draw(ctx) {
+                const floorColor = this.getFloorColor();
+
+                for (let y = 0; y < this.height; y++) {
+                    for (let x = 0; x < this.width; x++) {
+                        const tile = this.tiles[y][x];
+                        const px = x * CONFIG.TILE_SIZE;
+                        const py = y * CONFIG.TILE_SIZE;
+
+                        if (tile === 1) {
+                            ctx.fillStyle = COLORS.WALL;
+                            ctx.fillRect(px, py, CONFIG.TILE_SIZE, CONFIG.TILE_SIZE);
+
+                            ctx.fillStyle = '#3a3a4e';
+                            ctx.fillRect(px + 2, py + 2, CONFIG.TILE_SIZE - 4, 4);
+                        } else if (tile === 2) {
+                            if (this.cleared) {
+                                ctx.fillStyle = floorColor;
+                                ctx.fillRect(px, py, CONFIG.TILE_SIZE, CONFIG.TILE_SIZE);
+                            } else {
+                                ctx.fillStyle = COLORS.DOOR;
+                                ctx.fillRect(px, py, CONFIG.TILE_SIZE, CONFIG.TILE_SIZE);
+
+                                ctx.fillStyle = '#654321';
+                                ctx.fillRect(px + 4, py + 4, CONFIG.TILE_SIZE - 8, CONFIG.TILE_SIZE - 8);
+                                
+                                ctx.fillStyle = '#8b4513';
+                                ctx.fillRect(px + 8, py + 8, CONFIG.TILE_SIZE - 16, CONFIG.TILE_SIZE - 16);
+                            }
+                        } else {
+                            ctx.fillStyle = floorColor;
+                            ctx.fillRect(px, py, CONFIG.TILE_SIZE, CONFIG.TILE_SIZE);
+
+                            if ((x + y) % 2 === 0) {
+                                ctx.fillStyle = 'rgba(0,0,0,0.1)';
+                                ctx.fillRect(px, py, CONFIG.TILE_SIZE, CONFIG.TILE_SIZE);
+                            }
+                        }
+                    }
+                }
+
+                if (this.type === RoomType.SHOP) {
+                    this.drawShopSign(ctx);
+                }
+            }
+
+            drawShopSign(ctx) {
+                const centerX = (this.width / 2) * CONFIG.TILE_SIZE;
+                const centerY = (this.height / 2) * CONFIG.TILE_SIZE;
+
+                ctx.save();
+                ctx.translate(centerX, centerY - 80);
+
+                ctx.fillStyle = '#8b4513';
+                ctx.fillRect(-40, -25, 80, 50);
+
+                ctx.fillStyle = '#a0522d';
+                ctx.fillRect(-35, -20, 70, 40);
+
+                ctx.fillStyle = '#ffd700';
+                ctx.font = 'bold 16px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('商店', 0, 0);
+
+                ctx.restore();
+            }
+        }
+
+        // ==================== 地图类 ====================
+        class GameMap {
+            constructor() {
+                this.rooms = [];
+                this.playerRoomX = 2;
+                this.playerRoomY = 4;
+                this.totalRooms = 0;
+                this.clearedRooms = 0;
+
+                this.generateMap();
+            }
+
+            generateMap() {
+                for (let y = 0; y < 5; y++) {
+                    this.rooms[y] = [];
+                    for (let x = 0; x < 5; x++) {
+                        this.rooms[y][x] = new Room(x, y, RoomType.EMPTY);
+                    }
+                }
+
+                this.rooms[4][2] = new Room(2, 4, RoomType.START);
+                this.rooms[0][2] = new Room(2, 0, RoomType.BOSS);
+                this.rooms[2][2] = new Room(2, 2, RoomType.SHOP);
+
+                const combatPositions = [
+                    {x: 1, y: 4}, {x: 3, y: 4},
+                    {x: 1, y: 3}, {x: 2, y: 3}, {x: 3, y: 3},
+                    {x: 1, y: 2}, {x: 3, y: 2},
+                    {x: 1, y: 1}, {x: 2, y: 1}, {x: 3, y: 1}
+                ];
+
+                const shuffled = combatPositions.sort(() => Math.random() - 0.5);
+                
+                this.rooms[shuffled[0].y][shuffled[0].x] = new Room(shuffled[0].x, shuffled[0].y, RoomType.ELITE);
+                this.rooms[shuffled[1].y][shuffled[1].x] = new Room(shuffled[1].x, shuffled[1].y, RoomType.ELITE);
+                
+                for (let i = 2; i < shuffled.length; i++) {
+                    this.rooms[shuffled[i].y][shuffled[i].x] = new Room(shuffled[i].x, shuffled[i].y, RoomType.COMBAT);
+                }
+
+                for (let y = 0; y < 5; y++) {
+                    for (let x = 0; x < 5; x++) {
+                        if (this.rooms[y][x].type !== RoomType.EMPTY) {
+                            this.totalRooms++;
+                            this.rooms[y][x].setupDoors(this);
+                        }
+                    }
+                }
+            }
+
+            getCurrentRoom() {
+                return this.rooms[this.playerRoomY][this.playerRoomX];
+            }
+        }
+
+        // ==================== 辅助函数 ====================
+        function checkRoomCleared() {
+            if (enemies.length === 0 && currentRoom && !currentRoom.cleared) {
+                currentRoom.cleared = true;
+                map.clearedRooms++;
+
+                if (currentRoom.type === RoomType.ELITE) {
+                    items.push(new Item(
+                        (currentRoom.width / 2) * CONFIG.TILE_SIZE,
+                        (currentRoom.height / 2) * CONFIG.TILE_SIZE,
+                        'chest'
+                    ));
+                }
+
+                showMessage('房间已清理!');
+            }
+        }
+
+        function updateLowHealthOverlay() {
+            const overlay = document.getElementById('lowHealthOverlay');
+            if (player && player.health <= player.maxHealth * 0.3) {
+                overlay.style.opacity = '1';
+            } else {
+                overlay.style.opacity = '0';
+            }
+        }
+
+        // ==================== 商店系统 ====================
+        function openShop() {
+            if (currentRoom && currentRoom.type === RoomType.SHOP) {
+                gameState = GameState.SHOP;
+                document.getElementById('shopPanel').style.display = 'block';
+            }
+        }
+
+        function closeShop() {
+            gameState = GameState.PLAYING;
+            document.getElementById('shopPanel').style.display = 'none';
+        }
+
+        function buyItem(type) {
+            if (!player) return;
+
+            if (type === 'health') {
+                if (player.gold >= 50) {
+                    player.gold -= 50;
+                    player.health = Math.min(player.maxHealth, player.health + 20);
+                    showMessage('购买成功! 恢复20生命值');
+                    createHealParticles(player.x, player.y);
+                    updateLowHealthOverlay();
+                } else {
+                    showMessage('金币不足!');
+                }
+            } else if (type === 'attack') {
+                if (player.gold >= 100) {
+                    player.gold -= 100;
+                    player.attackPower += 1;
+                    showMessage('购买成功! 攻击力+1');
+                    createGoldParticles(player.x, player.y);
+                } else {
+                    showMessage('金币不足!');
+                }
+            }
+        }
+
+        // ==================== UI 绘制 ====================
+        function drawUI() {
+            if (!uiCtx) return;
+            
+            try {
+                uiCtx.clearRect(0, 0, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
+
+                if (gameState !== GameState.PLAYING && gameState !== GameState.SHOP) return;
+
+                drawHealthBar();
+                drawStats();
+                drawMinimap();
+                drawBottomInfo();
+                drawBossHealthBar();
+            } catch (e) {
+                console.error('UI绘制错误:', e);
+            }
+        }
+
+        function drawHealthBar() {
+            if (!player) return;
+
+            const startX = 20;
+            const startY = 20;
+            const barWidth = 200;
+            const barHeight = 20;
+
+            const healthPercent = player.health / player.maxHealth;
+
+            uiCtx.fillStyle = '#333';
+            uiCtx.fillRect(startX, startY, barWidth, barHeight);
+
+            let healthColor = '#44aa44';
+            if (healthPercent <= 0.3) {
+                healthColor = '#aa4444';
+            } else if (healthPercent <= 0.6) {
+                healthColor = '#aaaa44';
+            }
+
+            uiCtx.fillStyle = healthColor;
+            uiCtx.fillRect(startX, startY, barWidth * healthPercent, barHeight);
+
+            uiCtx.strokeStyle = '#666';
+            uiCtx.lineWidth = 2;
+            uiCtx.strokeRect(startX, startY, barWidth, barHeight);
+
+            uiCtx.fillStyle = '#fff';
+            uiCtx.font = 'bold 14px Arial';
+            uiCtx.textAlign = 'center';
+            uiCtx.fillText(`血量: ${player.health}/${player.maxHealth}`, startX + barWidth / 2, startY + 15);
+        }
+
+        function drawStats() {
+            if (!player) return;
+
+            const startX = 20;
+            const startY = 65;
+
+            uiCtx.fillStyle = '#ffd700';
+            uiCtx.font = 'bold 18px Arial';
+            uiCtx.textAlign = 'left';
+            uiCtx.fillText(`💰 ${player.gold}`, startX, startY);
+
+            uiCtx.fillStyle = '#fff';
+            uiCtx.fillText(`等级: ${player.level}`, startX, startY + 25);
+
+            const expBarWidth = 120;
+            const expBarHeight = 8;
+            const expX = startX;
+            const expY = startY + 35;
+            const expPercent = player.exp / player.expToNext;
+
+            uiCtx.fillStyle = '#333';
+            uiCtx.fillRect(expX, expY, expBarWidth, expBarHeight);
+
+            uiCtx.fillStyle = '#44aaff';
+            uiCtx.fillRect(expX, expY, expBarWidth * expPercent, expBarHeight);
+
+            uiCtx.strokeStyle = '#666';
+            uiCtx.lineWidth = 1;
+            uiCtx.strokeRect(expX, expY, expBarWidth, expBarHeight);
+
+            uiCtx.fillStyle = '#aaa';
+            uiCtx.font = '12px Arial';
+            uiCtx.fillText(`经验: ${player.exp}/${player.expToNext}`, startX, expY + 20);
+
+            uiCtx.fillStyle = '#ff6666';
+            uiCtx.font = '14px Arial';
+            uiCtx.fillText(`攻击力: ${player.attackPower}`, startX, expY + 45);
+        }
+
+        function drawMinimap() {
+            if (!map) return;
+
+            const mapSize = 150;
+            const roomSize = 28;
+            const gap = 2;
+            const startX = CONFIG.CANVAS_WIDTH - mapSize - 20;
+            const startY = 20;
+
+            uiCtx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            uiCtx.fillRect(startX - 5, startY - 5, mapSize + 10, mapSize + 10);
+
+            uiCtx.strokeStyle = '#444';
+            uiCtx.lineWidth = 2;
+            uiCtx.strokeRect(startX - 5, startY - 5, mapSize + 10, mapSize + 10);
+
+            const offsetX = startX + (mapSize - 5 * (roomSize + gap)) / 2;
+            const offsetY = startY + (mapSize - 5 * (roomSize + gap)) / 2;
+
+            for (let y = 0; y < 5; y++) {
+                for (let x = 0; x < 5; x++) {
+                    const room = map.rooms[y][x];
+                    const rx = offsetX + x * (roomSize + gap);
+                    const ry = offsetY + y * (roomSize + gap);
+
+                    if (!room || room.type === RoomType.EMPTY) {
+                        uiCtx.fillStyle = '#1a1a2e';
+                        uiCtx.fillRect(rx, ry, roomSize, roomSize);
+                        continue;
+                    }
+
+                    const isCurrentRoom = (x === map.playerRoomX && y === map.playerRoomY);
+                    const isExplored = exploredRooms.has(`${x},${y}`);
+
+                    let roomColor;
+                    switch (room.type) {
+                        case RoomType.START:
+                            roomColor = '#3366aa';
+                            break;
+                        case RoomType.COMBAT:
+                            roomColor = '#555566';
+                            break;
+                        case RoomType.ELITE:
+                            roomColor = '#664466';
+                            break;
+                        case RoomType.SHOP:
+                            roomColor = '#aa8833';
+                            break;
+                        case RoomType.BOSS:
+                            roomColor = '#aa3333';
+                            break;
+                        default:
+                            roomColor = '#333';
+                    }
+
+                    if (isCurrentRoom) {
+                        const pulse = 0.5 + Math.sin(Date.now() / 200) * 0.3;
+                        uiCtx.fillStyle = `rgba(255, 255, 255, ${pulse})`;
+                        uiCtx.fillRect(rx - 2, ry - 2, roomSize + 4, roomSize + 4);
+                        uiCtx.fillStyle = roomColor;
+                        uiCtx.fillRect(rx, ry, roomSize, roomSize);
+                    } else if (isExplored) {
+                        uiCtx.fillStyle = roomColor;
+                        uiCtx.fillRect(rx, ry, roomSize, roomSize);
+
+                        if (room.cleared) {
+                            uiCtx.fillStyle = '#4a4';
+                            uiCtx.font = 'bold 12px Arial';
+                            uiCtx.textAlign = 'center';
+                            uiCtx.fillText('✓', rx + roomSize / 2, ry + roomSize / 2 + 4);
+                        }
+                    } else {
+                        uiCtx.fillStyle = '#222';
+                        uiCtx.fillRect(rx, ry, roomSize, roomSize);
+                    }
+
+                    uiCtx.strokeStyle = '#444';
+                    uiCtx.lineWidth = 1;
+                    uiCtx.strokeRect(rx, ry, roomSize, roomSize);
+                }
+            }
+        }
+
+        function drawBottomInfo() {
+            if (!currentRoom || !map) return;
+
+            const barHeight = 40;
+            const startY = CONFIG.CANVAS_HEIGHT - barHeight;
+
+            uiCtx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            uiCtx.fillRect(0, startY, CONFIG.CANVAS_WIDTH, barHeight);
+
+            uiCtx.strokeStyle = '#444';
+            uiCtx.lineWidth = 2;
+            uiCtx.beginPath();
+            uiCtx.moveTo(0, startY);
+            uiCtx.lineTo(CONFIG.CANVAS_WIDTH, startY);
+            uiCtx.stroke();
+
+            let roomName, roomColor;
+            switch (currentRoom.type) {
+                case RoomType.START:
+                    roomName = '起始房间';
+                    roomColor = '#6699cc';
+                    break;
+                case RoomType.COMBAT:
+                    roomName = '战斗房间';
+                    roomColor = '#aaaaaa';
+                    break;
+                case RoomType.ELITE:
+                    roomName = '精英房间';
+                    roomColor = '#cc66cc';
+                    break;
+                case RoomType.SHOP:
+                    roomName = '商店';
+                    roomColor = '#ffcc33';
+                    break;
+                case RoomType.BOSS:
+                    roomName = 'Boss房间';
+                    roomColor = '#ff4444';
+                    break;
+                default:
+                    roomName = '未知房间';
+                    roomColor = '#fff';
+            }
+
+            uiCtx.fillStyle = roomColor;
+            uiCtx.font = 'bold 18px Arial';
+            uiCtx.textAlign = 'left';
+            uiCtx.fillText(`📍 ${roomName}`, 20, startY + 25);
+
+            const progressPercent = map.clearedRooms / (map.totalRooms - 2);
+            const progressText = `进度: ${map.clearedRooms}/${map.totalRooms - 2} 个房间`;
+
+            uiCtx.fillStyle = '#fff';
+            uiCtx.textAlign = 'right';
+            uiCtx.fillText(progressText, CONFIG.CANVAS_WIDTH - 20, startY + 25);
+
+            if (currentRoom.type === RoomType.SHOP) {
+                uiCtx.fillStyle = '#ffd700';
+                uiCtx.font = '14px Arial';
+                uiCtx.textAlign = 'center';
+                uiCtx.fillText('按 E 键打开商店', CONFIG.CANVAS_WIDTH / 2, startY + 27);
+            }
+        }
+
+        function drawBossHealthBar() {
+            if (!currentRoom || currentRoom.type !== RoomType.BOSS) return;
+
+            const boss = enemies.find(e => e.type === 'boss');
+            if (!boss) return;
+
+            const barWidth = 400;
+            const barHeight = 25;
+            const startX = (CONFIG.CANVAS_WIDTH - barWidth) / 2;
+            const startY = 50;
+
+            uiCtx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            uiCtx.fillRect(startX - 10, startY - 30, barWidth + 20, barHeight + 50);
+
+            uiCtx.fillStyle = '#ff4444';
+            uiCtx.font = 'bold 18px Arial';
+            uiCtx.textAlign = 'center';
+            uiCtx.fillText('👑 骷髅王', CONFIG.CANVAS_WIDTH / 2, startY - 5);
+
+            uiCtx.fillStyle = '#333';
+            uiCtx.fillRect(startX, startY, barWidth, barHeight);
+
+            const healthPercent = boss.health / boss.maxHealth;
+            uiCtx.fillStyle = healthPercent > 0.5 ? '#44aa44' : healthPercent > 0.25 ? '#aaaa44' : '#aa4444';
+            uiCtx.fillRect(startX, startY, barWidth * healthPercent, barHeight);
+
+            uiCtx.strokeStyle = '#666';
+            uiCtx.lineWidth = 2;
+            uiCtx.strokeRect(startX, startY, barWidth, barHeight);
+
+            uiCtx.fillStyle = '#fff';
+            uiCtx.font = 'bold 14px Arial';
+            uiCtx.textAlign = 'center';
+            uiCtx.fillText(`${boss.health}/${boss.maxHealth}`, CONFIG.CANVAS_WIDTH / 2, startY + 18);
+        }
+
+        // ==================== 游戏循环 ====================
+        function gameLoop(timestamp) {
+            try {
+                deltaTime = timestamp - lastTime;
+                lastTime = timestamp;
+
+                if (deltaTime > 100) deltaTime = 16;
+
+                update(deltaTime);
+                render();
+                drawUI();
+
+                mouseClicked = false;
+            } catch (error) {
+                showError('游戏循环错误: ' + error.message);
+                console.error('游戏循环错误:', error);
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function update(dt) {
+            if (gameState !== GameState.PLAYING) return;
+
+            updateMessage(dt);
+
+            if (isTransitioning) {
+                updateRoomTransition(dt);
+                return;
+            }
+
+            if (player) {
+                player.update(dt);
+
+                if (currentRoom && currentRoom.type === RoomType.SHOP) {
+                    const centerX = (currentRoom.width / 2) * CONFIG.TILE_SIZE;
+                    const centerY = (currentRoom.height / 2) * CONFIG.TILE_SIZE;
+                    const distToShop = distance(player.x, player.y, centerX, centerY - 80);
+                    
+                    if (distToShop < 60 && keys['e']) {
+                        openShop();
+                        keys['e'] = false;
+                    }
+                }
+            }
+
+            for (const enemy of enemies) {
+                enemy.update(dt);
+            }
+
+            for (const projectile of projectiles) {
+                projectile.update(dt);
+            }
+            projectiles = projectiles.filter(p => !p.isDead());
+
+            for (const item of items) {
+                item.update(dt);
+            }
+            items = items.filter(i => !i.isDead());
+
+            for (const particle of particles) {
+                particle.update(dt);
+            }
+            particles = particles.filter(p => !p.isDead());
+
+            for (const dmgNum of damageNumbers) {
+                dmgNum.update(dt);
+            }
+            damageNumbers = damageNumbers.filter(d => !d.isDead());
+
+            updateCamera(dt);
+        }
+
+        function updateCamera(dt) {
+            if (!player) return;
+
+            targetCameraX = player.x - CONFIG.CANVAS_WIDTH / 2;
+            targetCameraY = player.y - CONFIG.CANVAS_HEIGHT / 2;
+
+            if (currentRoom) {
+                const roomWidth = currentRoom.width * CONFIG.TILE_SIZE;
+                const roomHeight = currentRoom.height * CONFIG.TILE_SIZE;
+                
+                targetCameraX = Math.max(0, Math.min(targetCameraX, roomWidth - CONFIG.CANVAS_WIDTH));
+                targetCameraY = Math.max(0, Math.min(targetCameraY, roomHeight - CONFIG.CANVAS_HEIGHT));
+            }
+
+            cameraX += (targetCameraX - cameraX) * CAMERA_SMOOTHING;
+            cameraY += (targetCameraY - cameraY) * CAMERA_SMOOTHING;
+        }
+
+        function updateRoomTransition(dt) {
+            transitionAlpha += dt / 150;
+
+            if (transitionAlpha >= 1 && transitionAlpha < 1.05) {
+                try {
+                    map.playerRoomX = targetRoomX;
+                    map.playerRoomY = targetRoomY;
+                    currentRoom = map.getCurrentRoom();
+
+                    if (!currentRoom) {
+                        throw new Error('无法获取目标房间');
+                    }
+
+                    exploredRooms.add(`${targetRoomX},${targetRoomY}`);
+                    currentRoom.explored = true;
+
+                    const roomWidth = currentRoom.width * CONFIG.TILE_SIZE;
+                    const roomHeight = currentRoom.height * CONFIG.TILE_SIZE;
+                    const centerX = roomWidth / 2;
+                    const centerY = roomHeight / 2;
+
+                    switch (transitionDirection) {
+                        case 'left':
+                            player.x = roomWidth - CONFIG.TILE_SIZE * 2;
+                            player.y = centerY;
+                            break;
+                        case 'right':
+                            player.x = CONFIG.TILE_SIZE * 2;
+                            player.y = centerY;
+                            break;
+                        case 'up':
+                            player.x = centerX;
+                            player.y = roomHeight - CONFIG.TILE_SIZE * 2;
+                            break;
+                        case 'down':
+                            player.x = centerX;
+                            player.y = CONFIG.TILE_SIZE * 2;
+                            break;
+                        default:
+                            player.x = centerX;
+                            player.y = centerY;
+                    }
+
+                    cameraX = player.x - CONFIG.CANVAS_WIDTH / 2;
+                    cameraY = player.y - CONFIG.CANVAS_HEIGHT / 2;
+                    targetCameraX = cameraX;
+                    targetCameraY = cameraY;
+
+                    items = [];
+                    projectiles = [];
+
+                    if (!currentRoom.cleared && 
+                        (currentRoom.type === RoomType.COMBAT || 
+                         currentRoom.type === RoomType.ELITE || 
+                         currentRoom.type === RoomType.BOSS)) {
+                        currentRoom.spawnEnemies();
+                    } else {
+                        enemies = [];
+                    }
+
+                    console.log(`房间切换成功: (${targetRoomX}, ${targetRoomY}) - ${currentRoom.type}`);
+                    console.log(`玩家位置: (${player.x}, ${player.y})`);
+                    console.log(`敌人数: ${enemies.length}`);
+
+                } catch (error) {
+                    console.error('房间切换错误:', error);
+                    showError('房间加载失败: ' + error.message);
+                    createDefaultRoom();
+                }
+            }
+
+            if (transitionAlpha >= 2) {
+                isTransitioning = false;
+                transitionAlpha = 0;
+                transitionDirection = null;
+                transitionMessage = '';
+            }
+        }
+
+        function createDefaultRoom() {
+            try {
+                if (!currentRoom) {
+                    currentRoom = new Room(map.playerRoomX, map.playerRoomY, RoomType.EMPTY);
+                }
+                currentRoom.type = RoomType.EMPTY;
+                currentRoom.cleared = true;
+                currentRoom.explored = true;
+                
+                enemies = [];
+                items = [];
+                projectiles = [];
+
+                const centerX = (currentRoom.width / 2) * CONFIG.TILE_SIZE;
+                const centerY = (currentRoom.height / 2) * CONFIG.TILE_SIZE;
+                
+                if (player) {
+                    player.x = centerX;
+                    player.y = centerY;
+                }
+
+                showMessage('房间加载失败，已显示默认房间');
+            } catch (e) {
+                console.error('创建默认房间失败:', e);
+            }
+        }
+
+        function render() {
+            if (!ctx) return;
+
+            ctx.fillStyle = '#0f0f1a';
+            ctx.fillRect(0, 0, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
+
+            if (gameState === GameState.MENU || gameState === GameState.GAME_OVER) {
+                return;
+            }
+
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+
+            try {
+                if (currentRoom) {
+                    currentRoom.draw(ctx);
+                }
+
+                for (const item of items) {
+                    item.draw(ctx);
+                }
+
+                for (const enemy of enemies) {
+                    enemy.draw(ctx);
+                }
+
+                if (player) {
+                    player.draw(ctx);
+                }
+
+                for (const projectile of projectiles) {
+                    projectile.draw(ctx);
+                }
+
+                for (const particle of particles) {
+                    particle.draw(ctx);
+                }
+
+                for (const dmgNum of damageNumbers) {
+                    dmgNum.draw(ctx);
+                }
+            } catch (e) {
+                console.error('渲染错误:', e);
+            }
+
+            ctx.restore();
+
+            if (isTransitioning) {
+                const alpha = transitionAlpha <= 1 ? transitionAlpha : 2 - transitionAlpha;
+                ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+                ctx.fillRect(0, 0, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
+
+                if (transitionAlpha > 0.3 && transitionAlpha < 1.7 && transitionMessage) {
+                    const textAlpha = transitionAlpha <= 1 ? 
+                        Math.min(1, (transitionAlpha - 0.3) / 0.3) : 
+                        Math.max(0, (1.7 - transitionAlpha) / 0.3);
+                    
+                    ctx.save();
+                    ctx.globalAlpha = textAlpha;
+                    ctx.fillStyle = '#fff';
+                    ctx.font = 'bold 36px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.strokeStyle = '#000';
+                    ctx.lineWidth = 4;
+                    ctx.strokeText(transitionMessage, CONFIG.CANVAS_WIDTH / 2, CONFIG.CANVAS_HEIGHT / 2);
+                    ctx.fillText(transitionMessage, CONFIG.CANVAS_WIDTH / 2, CONFIG.CANVAS_HEIGHT / 2);
+                    ctx.restore();
+                }
+            }
+        }
+
+        // ==================== 游戏控制 ====================
+        function startGame() {
+            console.log('开始游戏，难度:', currentDifficulty);
+            
+            document.getElementById('mainMenu').style.display = 'none';
+            
+            initGame();
+            gameState = GameState.PLAYING;
+            
+            console.log('游戏初始化完成，当前房间:', currentRoom ? currentRoom.type : 'null');
+            console.log('玩家位置:', player ? `(${player.x}, ${player.y})` : 'null');
+            console.log('敌人数:', enemies.length);
+        }
+
+        function initGame() {
+            try {
+                enemies = [];
+                items = [];
+                projectiles = [];
+                particles = [];
+                exploredRooms = new Set();
+                transitionAlpha = 0;
+                isTransitioning = false;
+                transitionDirection = null;
+                transitionMessage = '';
+
+                console.log('创建地图...');
+                map = new GameMap();
+                currentRoom = map.getCurrentRoom();
+                
+                console.log('地图创建完成，当前房间类型:', currentRoom.type);
+                console.log('房间尺寸:', currentRoom.width, 'x', currentRoom.height);
+
+                const centerX = (currentRoom.width / 2) * CONFIG.TILE_SIZE;
+                const centerY = (currentRoom.height / 2) * CONFIG.TILE_SIZE;
+                
+                console.log('房间中心:', centerX, centerY);
+                
+                player = new Player(centerX, centerY);
+                
+                console.log('玩家创建完成，位置:', player.x, player.y);
+
+                cameraX = player.x - CONFIG.CANVAS_WIDTH / 2;
+                cameraY = player.y - CONFIG.CANVAS_HEIGHT / 2;
+                targetCameraX = cameraX;
+                targetCameraY = cameraY;
+
+                exploredRooms.add(`${map.playerRoomX},${map.playerRoomY}`);
+                currentRoom.explored = true;
+                currentRoom.cleared = true;
+
+                updateLowHealthOverlay();
+                
+                showMessage(`欢迎来到地牢！难度: ${DIFFICULTY[currentDifficulty].name}`);
+            } catch (error) {
+                console.error('初始化错误:', error);
+                showError('游戏初始化失败: ' + error.message);
+            }
+        }
+
+        function gameOver() {
+            gameState = GameState.GAME_OVER;
+
+            const score = player ? (player.level * 100 + player.gold + map.clearedRooms * 50) : 0;
+            
+            document.getElementById('finalScore').textContent = `得分: ${score}`;
+            document.getElementById('finalLevel').textContent = `等级: ${player ? player.level : 1}`;
+            document.getElementById('gameOverScreen').style.display = 'flex';
+
+            saveHighScore(score);
+        }
+
+        function restartGame() {
+            document.getElementById('gameOverScreen').style.display = 'none';
+            initGame();
+            gameState = GameState.PLAYING;
+        }
+
+        function backToMenu() {
+            document.getElementById('gameOverScreen').style.display = 'none';
+            document.getElementById('pauseScreen').style.display = 'none';
+            document.getElementById('mainMenu').style.display = 'flex';
+            gameState = GameState.MENU;
+        }
+
+        function pauseGame() {
+            if (gameState === GameState.PLAYING) {
+                gameState = GameState.PAUSED;
+                document.getElementById('pauseScreen').style.display = 'flex';
+            }
+        }
+
+        function resumeGame() {
+            gameState = GameState.PLAYING;
+            document.getElementById('pauseScreen').style.display = 'none';
+        }
+
+        // ==================== 事件监听 ====================
+        function setupEventListeners() {
+            document.addEventListener('keydown', (e) => {
+                keys[e.key.toLowerCase()] = true;
+                keys[e.key] = true;
+
+                if (e.key === 'Escape') {
+                    if (gameState === GameState.PLAYING) {
+                        pauseGame();
+                    } else if (gameState === GameState.PAUSED) {
+                        resumeGame();
+                    } else if (gameState === GameState.SHOP) {
+                        closeShop();
+                    }
+                }
+            });
+
+            document.addEventListener('keyup', (e) => {
+                keys[e.key.toLowerCase()] = false;
+                keys[e.key] = false;
+            });
+
+            const gameContainer = document.getElementById('gameContainer');
+
+            gameContainer.addEventListener('mousemove', (e) => {
+                const rect = gameContainer.getBoundingClientRect();
+                mouseX = e.clientX - rect.left;
+                mouseY = e.clientY - rect.top;
+            });
+
+            gameContainer.addEventListener('mousedown', (e) => {
+                if (e.button === 0) {
+                    mouseClicked = true;
+                }
+            });
+
+            document.getElementById('closeShop').addEventListener('click', closeShop);
+        }
+
+        // ==================== 初始化 ====================
+        function init() {
+            try {
+                console.log('游戏初始化开始...');
+                
+                canvas = document.getElementById('gameCanvas');
+                if (!canvas) {
+                    throw new Error('找不到 gameCanvas 元素');
+                }
+                ctx = canvas.getContext('2d');
+                if (!ctx) {
+                    throw new Error('无法获取 2D 上下文');
+                }
+
+                uiCanvas = document.getElementById('uiCanvas');
+                if (!uiCanvas) {
+                    throw new Error('找不到 uiCanvas 元素');
+                }
+                uiCtx = uiCanvas.getContext('2d');
+                if (!uiCtx) {
+                    throw new Error('无法获取 UI 上下文');
+                }
+
+                console.log('Canvas 初始化完成');
+
+                loadHighScore();
+                setupEventListeners();
+
+                console.log('事件监听器设置完成');
+
+                lastTime = performance.now();
+                requestAnimationFrame(gameLoop);
+
+                console.log('游戏初始化完成！');
+            } catch (error) {
+                showError('初始化失败: ' + error.message);
+                console.error('初始化错误:', error);
+            }
+        }
+
+        // 启动游戏
+        init();
+    </script>
+</body>
+</html>
