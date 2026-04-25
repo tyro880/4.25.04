@@ -510,6 +510,12 @@
         let transitionAlpha = 0;
         let isTransitioning = false;
         let targetRoomX = 0, targetRoomY = 0;
+        let transitionDirection = null;
+        let transitionMessage = '';
+        
+        let cameraX = 0, cameraY = 0;
+        let targetCameraX = 0, targetCameraY = 0;
+        const CAMERA_SMOOTHING = 0.15;
 
         // ==================== 工具函数 ====================
         function randomInt(min, max) {
@@ -602,6 +608,19 @@
                     currentMessage = '';
                 }
             }
+        }
+
+        function showError(text) {
+            console.error('游戏错误:', text);
+            showMessage('错误: ' + text);
+        }
+
+        function getWorldMouseX() {
+            return mouseX + cameraX;
+        }
+
+        function getWorldMouseY() {
+            return mouseY + cameraY;
         }
 
         // ==================== 粒子系统 ====================
@@ -814,6 +833,19 @@
                 if (!map.rooms[newY] || !map.rooms[newY][newX]) return;
                 if (map.rooms[newY][newX].type === RoomType.EMPTY) return;
 
+                const targetRoom = map.rooms[newY][newX];
+                let message = '';
+                switch (targetRoom.type) {
+                    case RoomType.COMBAT: message = '进入战斗房间...'; break;
+                    case RoomType.ELITE: message = '进入精英房间...'; break;
+                    case RoomType.SHOP: message = '进入商店...'; break;
+                    case RoomType.BOSS: message = '进入Boss房间...'; break;
+                    case RoomType.START: message = '返回起始房间...'; break;
+                    default: message = '进入新房间...';
+                }
+
+                transitionDirection = direction;
+                transitionMessage = message;
                 targetRoomX = newX;
                 targetRoomY = newY;
                 isTransitioning = true;
@@ -832,7 +864,9 @@
 
                 const centerX = this.x;
                 const centerY = this.y;
-                this.attackAngle = Math.atan2(mouseY - centerY, mouseX - centerX);
+                const worldMouseX = getWorldMouseX();
+                const worldMouseY = getWorldMouseY();
+                this.attackAngle = Math.atan2(worldMouseY - centerY, worldMouseX - centerX);
 
                 createSwordParticles(centerX, centerY, this.attackAngle);
 
@@ -881,7 +915,7 @@
                 this.level++;
                 this.exp -= this.expToNext;
                 this.expToNext = Math.floor(this.expToNext * 1.5);
-                this.attack += 1;
+                this.attackPower += 1;
                 this.health = this.maxHealth;
                 showMessage(`升级! 等级 ${this.level}`);
                 createHealParticles(this.x, this.y);
@@ -2425,42 +2459,131 @@
                 dmgNum.update(dt);
             }
             damageNumbers = damageNumbers.filter(d => !d.isDead());
+
+            updateCamera(dt);
+        }
+
+        function updateCamera(dt) {
+            if (!player) return;
+
+            targetCameraX = player.x - CONFIG.CANVAS_WIDTH / 2;
+            targetCameraY = player.y - CONFIG.CANVAS_HEIGHT / 2;
+
+            if (currentRoom) {
+                const roomWidth = currentRoom.width * CONFIG.TILE_SIZE;
+                const roomHeight = currentRoom.height * CONFIG.TILE_SIZE;
+                
+                targetCameraX = Math.max(0, Math.min(targetCameraX, roomWidth - CONFIG.CANVAS_WIDTH));
+                targetCameraY = Math.max(0, Math.min(targetCameraY, roomHeight - CONFIG.CANVAS_HEIGHT));
+            }
+
+            cameraX += (targetCameraX - cameraX) * CAMERA_SMOOTHING;
+            cameraY += (targetCameraY - cameraY) * CAMERA_SMOOTHING;
         }
 
         function updateRoomTransition(dt) {
-            transitionAlpha += dt / 300;
+            transitionAlpha += dt / 150;
 
-            if (transitionAlpha >= 1) {
-                map.playerRoomX = targetRoomX;
-                map.playerRoomY = targetRoomY;
-                currentRoom = map.getCurrentRoom();
+            if (transitionAlpha >= 1 && transitionAlpha < 1.05) {
+                try {
+                    map.playerRoomX = targetRoomX;
+                    map.playerRoomY = targetRoomY;
+                    currentRoom = map.getCurrentRoom();
 
-                exploredRooms.add(`${targetRoomX},${targetRoomY}`);
-                currentRoom.explored = true;
+                    if (!currentRoom) {
+                        throw new Error('无法获取目标房间');
+                    }
 
-                const centerX = (currentRoom.width / 2) * CONFIG.TILE_SIZE;
-                const centerY = (currentRoom.height / 2) * CONFIG.TILE_SIZE;
-                player.x = centerX;
-                player.y = centerY + 100;
+                    exploredRooms.add(`${targetRoomX},${targetRoomY}`);
+                    currentRoom.explored = true;
 
-                items = [];
-                projectiles = [];
+                    const roomWidth = currentRoom.width * CONFIG.TILE_SIZE;
+                    const roomHeight = currentRoom.height * CONFIG.TILE_SIZE;
+                    const centerX = roomWidth / 2;
+                    const centerY = roomHeight / 2;
 
-                if (!currentRoom.cleared && 
-                    (currentRoom.type === RoomType.COMBAT || 
-                     currentRoom.type === RoomType.ELITE || 
-                     currentRoom.type === RoomType.BOSS)) {
-                    currentRoom.spawnEnemies();
-                } else {
-                    enemies = [];
+                    switch (transitionDirection) {
+                        case 'left':
+                            player.x = roomWidth - CONFIG.TILE_SIZE * 2;
+                            player.y = centerY;
+                            break;
+                        case 'right':
+                            player.x = CONFIG.TILE_SIZE * 2;
+                            player.y = centerY;
+                            break;
+                        case 'up':
+                            player.x = centerX;
+                            player.y = roomHeight - CONFIG.TILE_SIZE * 2;
+                            break;
+                        case 'down':
+                            player.x = centerX;
+                            player.y = CONFIG.TILE_SIZE * 2;
+                            break;
+                        default:
+                            player.x = centerX;
+                            player.y = centerY;
+                    }
+
+                    cameraX = player.x - CONFIG.CANVAS_WIDTH / 2;
+                    cameraY = player.y - CONFIG.CANVAS_HEIGHT / 2;
+                    targetCameraX = cameraX;
+                    targetCameraY = cameraY;
+
+                    items = [];
+                    projectiles = [];
+
+                    if (!currentRoom.cleared && 
+                        (currentRoom.type === RoomType.COMBAT || 
+                         currentRoom.type === RoomType.ELITE || 
+                         currentRoom.type === RoomType.BOSS)) {
+                        currentRoom.spawnEnemies();
+                    } else {
+                        enemies = [];
+                    }
+
+                    console.log(`房间切换成功: (${targetRoomX}, ${targetRoomY}) - ${currentRoom.type}`);
+                    console.log(`玩家位置: (${player.x}, ${player.y})`);
+                    console.log(`敌人数: ${enemies.length}`);
+
+                } catch (error) {
+                    console.error('房间切换错误:', error);
+                    showError('房间加载失败: ' + error.message);
+                    createDefaultRoom();
                 }
-
-                transitionAlpha = 1;
             }
 
             if (transitionAlpha >= 2) {
                 isTransitioning = false;
                 transitionAlpha = 0;
+                transitionDirection = null;
+                transitionMessage = '';
+            }
+        }
+
+        function createDefaultRoom() {
+            try {
+                if (!currentRoom) {
+                    currentRoom = new Room(map.playerRoomX, map.playerRoomY, RoomType.EMPTY);
+                }
+                currentRoom.type = RoomType.EMPTY;
+                currentRoom.cleared = true;
+                currentRoom.explored = true;
+                
+                enemies = [];
+                items = [];
+                projectiles = [];
+
+                const centerX = (currentRoom.width / 2) * CONFIG.TILE_SIZE;
+                const centerY = (currentRoom.height / 2) * CONFIG.TILE_SIZE;
+                
+                if (player) {
+                    player.x = centerX;
+                    player.y = centerY;
+                }
+
+                showMessage('房间加载失败，已显示默认房间');
+            } catch (e) {
+                console.error('创建默认房间失败:', e);
             }
         }
 
@@ -2474,38 +2597,65 @@
                 return;
             }
 
-            if (currentRoom) {
-                currentRoom.draw(ctx);
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+
+            try {
+                if (currentRoom) {
+                    currentRoom.draw(ctx);
+                }
+
+                for (const item of items) {
+                    item.draw(ctx);
+                }
+
+                for (const enemy of enemies) {
+                    enemy.draw(ctx);
+                }
+
+                if (player) {
+                    player.draw(ctx);
+                }
+
+                for (const projectile of projectiles) {
+                    projectile.draw(ctx);
+                }
+
+                for (const particle of particles) {
+                    particle.draw(ctx);
+                }
+
+                for (const dmgNum of damageNumbers) {
+                    dmgNum.draw(ctx);
+                }
+            } catch (e) {
+                console.error('渲染错误:', e);
             }
 
-            for (const item of items) {
-                item.draw(ctx);
-            }
-
-            for (const enemy of enemies) {
-                enemy.draw(ctx);
-            }
-
-            if (player) {
-                player.draw(ctx);
-            }
-
-            for (const projectile of projectiles) {
-                projectile.draw(ctx);
-            }
-
-            for (const particle of particles) {
-                particle.draw(ctx);
-            }
-
-            for (const dmgNum of damageNumbers) {
-                dmgNum.draw(ctx);
-            }
+            ctx.restore();
 
             if (isTransitioning) {
                 const alpha = transitionAlpha <= 1 ? transitionAlpha : 2 - transitionAlpha;
                 ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
                 ctx.fillRect(0, 0, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
+
+                if (transitionAlpha > 0.3 && transitionAlpha < 1.7 && transitionMessage) {
+                    const textAlpha = transitionAlpha <= 1 ? 
+                        Math.min(1, (transitionAlpha - 0.3) / 0.3) : 
+                        Math.max(0, (1.7 - transitionAlpha) / 0.3);
+                    
+                    ctx.save();
+                    ctx.globalAlpha = textAlpha;
+                    ctx.fillStyle = '#fff';
+                    ctx.font = 'bold 36px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.strokeStyle = '#000';
+                    ctx.lineWidth = 4;
+                    ctx.strokeText(transitionMessage, CONFIG.CANVAS_WIDTH / 2, CONFIG.CANVAS_HEIGHT / 2);
+                    ctx.fillText(transitionMessage, CONFIG.CANVAS_WIDTH / 2, CONFIG.CANVAS_HEIGHT / 2);
+                    ctx.restore();
+                }
             }
         }
 
@@ -2530,6 +2680,10 @@
                 projectiles = [];
                 particles = [];
                 exploredRooms = new Set();
+                transitionAlpha = 0;
+                isTransitioning = false;
+                transitionDirection = null;
+                transitionMessage = '';
 
                 console.log('创建地图...');
                 map = new GameMap();
@@ -2547,22 +2701,21 @@
                 
                 console.log('玩家创建完成，位置:', player.x, player.y);
 
+                cameraX = player.x - CONFIG.CANVAS_WIDTH / 2;
+                cameraY = player.y - CONFIG.CANVAS_HEIGHT / 2;
+                targetCameraX = cameraX;
+                targetCameraY = cameraY;
+
                 exploredRooms.add(`${map.playerRoomX},${map.playerRoomY}`);
                 currentRoom.explored = true;
-
-                console.log('添加测试敌人...');
-                const testSlime = new Slime(centerX + 100, centerY - 50);
-                const testSkeleton = new Skeleton(centerX - 100, centerY + 50);
-                enemies.push(testSlime);
-                enemies.push(testSkeleton);
-                
-                console.log('测试敌人已添加，数量:', enemies.length);
+                currentRoom.cleared = true;
 
                 updateLowHealthOverlay();
                 
                 showMessage(`欢迎来到地牢！难度: ${DIFFICULTY[currentDifficulty].name}`);
             } catch (error) {
                 console.error('初始化错误:', error);
+                showError('游戏初始化失败: ' + error.message);
             }
         }
 
