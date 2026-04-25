@@ -42,22 +42,6 @@
             pointer-events: none;
         }
 
-        #errorDisplay {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            background-color: rgba(255, 0, 0, 0.9);
-            color: white;
-            padding: 20px;
-            border-radius: 10px;
-            font-size: 18px;
-            text-align: center;
-            display: none;
-            z-index: 1000;
-            max-width: 600px;
-        }
-
         #shopPanel {
             position: absolute;
             top: 50%;
@@ -309,11 +293,6 @@
         <canvas id="gameCanvas" width="1024" height="768"></canvas>
         <canvas id="uiCanvas" width="1024" height="768"></canvas>
         
-        <div id="errorDisplay">
-            <strong>游戏错误：</strong><br>
-            <span id="errorMessage"></span>
-        </div>
-        
         <div id="lowHealthOverlay"></div>
         <div id="messageDisplay"></div>
         
@@ -385,22 +364,47 @@
     </div>
 
     <script>
-        // ==================== 全局错误处理 ====================
-        window.onerror = function(message, source, lineno, colno, error) {
-            showError(`${message} (行 ${lineno})`);
-            return false;
-        };
+        // ==================== 伤害数字系统 ====================
+        let damageNumbers = [];
 
-        window.addEventListener('unhandledrejection', function(event) {
-            showError(`Promise错误: ${event.reason}`);
-        });
+        class DamageNumber {
+            constructor(x, y, damage, color = '#ff4444') {
+                this.x = x;
+                this.y = y;
+                this.damage = damage;
+                this.color = color;
+                this.life = 1000;
+                this.maxLife = 1000;
+                this.vy = -2;
+            }
 
-        function showError(message) {
-            console.error('游戏错误:', message);
-            const errorDiv = document.getElementById('errorDisplay');
-            const errorMsg = document.getElementById('errorMessage');
-            errorMsg.textContent = message;
-            errorDiv.style.display = 'block';
+            update(dt) {
+                this.y += this.vy;
+                this.life -= dt;
+                this.vy *= 0.98;
+            }
+
+            draw(ctx) {
+                const alpha = this.life / this.maxLife;
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = this.color;
+                ctx.font = 'bold 20px Arial';
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 3;
+                ctx.strokeText(`-${this.damage}`, this.x, this.y);
+                ctx.fillText(`-${this.damage}`, this.x, this.y);
+                ctx.restore();
+            }
+
+            isDead() {
+                return this.life <= 0;
+            }
+        }
+
+        function showDamageNumber(x, y, damage) {
+            damageNumbers.push(new DamageNumber(x, y, damage));
         }
 
         // ==================== 游戏配置 ====================
@@ -693,7 +697,7 @@
                 this.height = 28;
                 this.maxHealth = 60;
                 this.health = 60;
-                this.attack = 5;
+                this.attackPower = 5;
                 this.level = 1;
                 this.exp = 0;
                 this.expToNext = 30;
@@ -817,6 +821,11 @@
             }
 
             attack() {
+                if (typeof this.attackCooldown === 'undefined') {
+                    console.log('attack: attackCooldown 未定义');
+                    return;
+                }
+                
                 this.attackCooldown = CONFIG.ATTACK_COOLDOWN;
                 this.isAttacking = true;
                 this.attackAnimTime = 200;
@@ -827,7 +836,11 @@
 
                 createSwordParticles(centerX, centerY, this.attackAngle);
 
+                const damage = typeof this.attackPower === 'number' ? this.attackPower : 5;
+                
                 for (const enemy of enemies) {
+                    if (!enemy || typeof enemy.takeDamage !== 'function') continue;
+                    
                     const dist = distance(centerX, centerY, enemy.x, enemy.y);
                     if (dist > CONFIG.ATTACK_RANGE) continue;
 
@@ -835,8 +848,9 @@
                     let angleDiff = normalizeAngle(angleToEnemy - this.attackAngle);
 
                     if (Math.abs(angleDiff) <= CONFIG.ATTACK_ANGLE / 2) {
-                        enemy.takeDamage(this.attack);
+                        enemy.takeDamage(damage);
                         createHitParticles(enemy.x, enemy.y);
+                        showDamageNumber(enemy.x, enemy.y - 20, damage);
                     }
                 }
             }
@@ -1644,7 +1658,7 @@
                     player.addGold(goldAmount);
                     showMessage(`宝箱: 获得 ${goldAmount} 金币!`);
                 } else {
-                    player.attack += 1;
+                    player.attackPower += 1;
                     showMessage(`宝箱: 攻击力 +1!`);
                 }
                 createGoldParticles(this.x, this.y);
@@ -2060,7 +2074,7 @@
             } else if (type === 'attack') {
                 if (player.gold >= 100) {
                     player.gold -= 100;
-                    player.attack += 1;
+                    player.attackPower += 1;
                     showMessage('购买成功! 攻击力+1');
                     createGoldParticles(player.x, player.y);
                 } else {
@@ -2091,59 +2105,34 @@
         function drawHealthBar() {
             if (!player) return;
 
-            const hearts = 3;
-            const healthPerHeart = 20;
             const startX = 20;
             const startY = 20;
-            const heartSize = 30;
-            const gap = 8;
+            const barWidth = 200;
+            const barHeight = 20;
 
-            for (let i = 0; i < hearts; i++) {
-                const heartX = startX + i * (heartSize + gap);
-                const healthInHeart = Math.min(
-                    Math.max(player.health - i * healthPerHeart, 0),
-                    healthPerHeart
-                );
-                const fillPercent = healthInHeart / healthPerHeart;
+            const healthPercent = player.health / player.maxHealth;
 
-                uiCtx.fillStyle = '#333';
-                drawHeartUI(uiCtx, heartX, startY, heartSize, false);
+            uiCtx.fillStyle = '#333';
+            uiCtx.fillRect(startX, startY, barWidth, barHeight);
 
-                uiCtx.fillStyle = COLORS.HEALTH;
-                drawHeartUI(uiCtx, heartX, startY, heartSize, true, fillPercent);
-
-                uiCtx.strokeStyle = '#fff';
-                uiCtx.lineWidth = 2;
-                drawHeartOutlineUI(uiCtx, heartX, startY, heartSize);
+            let healthColor = '#44aa44';
+            if (healthPercent <= 0.3) {
+                healthColor = '#aa4444';
+            } else if (healthPercent <= 0.6) {
+                healthColor = '#aaaa44';
             }
-        }
 
-        function drawHeartUI(ctx, x, y, size, fill, fillPercent = 1) {
-            ctx.save();
-            ctx.beginPath();
-            const hs = size / 2;
-            ctx.moveTo(x + hs, y + hs * 0.8);
-            ctx.bezierCurveTo(x, y, x, y - hs, x + hs, y - hs * 0.4);
-            ctx.bezierCurveTo(x + hs * 2, y - hs, x + hs * 2, y, x + hs, y + hs * 0.8);
-            ctx.closePath();
+            uiCtx.fillStyle = healthColor;
+            uiCtx.fillRect(startX, startY, barWidth * healthPercent, barHeight);
 
-            if (fill) {
-                ctx.clip();
-                ctx.fillRect(x, y + hs * 0.8 * (1 - fillPercent), size, hs * 0.8 * fillPercent);
-            } else {
-                ctx.fill();
-            }
-            ctx.restore();
-        }
+            uiCtx.strokeStyle = '#666';
+            uiCtx.lineWidth = 2;
+            uiCtx.strokeRect(startX, startY, barWidth, barHeight);
 
-        function drawHeartOutlineUI(ctx, x, y, size) {
-            ctx.beginPath();
-            const hs = size / 2;
-            ctx.moveTo(x + hs, y + hs * 0.8);
-            ctx.bezierCurveTo(x, y, x, y - hs, x + hs, y - hs * 0.4);
-            ctx.bezierCurveTo(x + hs * 2, y - hs, x + hs * 2, y, x + hs, y + hs * 0.8);
-            ctx.closePath();
-            ctx.stroke();
+            uiCtx.fillStyle = '#fff';
+            uiCtx.font = 'bold 14px Arial';
+            uiCtx.textAlign = 'center';
+            uiCtx.fillText(`血量: ${player.health}/${player.maxHealth}`, startX + barWidth / 2, startY + 15);
         }
 
         function drawStats() {
@@ -2182,7 +2171,7 @@
 
             uiCtx.fillStyle = '#ff6666';
             uiCtx.font = '14px Arial';
-            uiCtx.fillText(`攻击力: ${player.attack}`, startX, expY + 45);
+            uiCtx.fillText(`攻击力: ${player.attackPower}`, startX, expY + 45);
         }
 
         function drawMinimap() {
@@ -2431,6 +2420,11 @@
                 particle.update(dt);
             }
             particles = particles.filter(p => !p.isDead());
+
+            for (const dmgNum of damageNumbers) {
+                dmgNum.update(dt);
+            }
+            damageNumbers = damageNumbers.filter(d => !d.isDead());
         }
 
         function updateRoomTransition(dt) {
@@ -2504,6 +2498,10 @@
                 particle.draw(ctx);
             }
 
+            for (const dmgNum of damageNumbers) {
+                dmgNum.draw(ctx);
+            }
+
             if (isTransitioning) {
                 const alpha = transitionAlpha <= 1 ? transitionAlpha : 2 - transitionAlpha;
                 ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
@@ -2564,9 +2562,7 @@
                 
                 showMessage(`欢迎来到地牢！难度: ${DIFFICULTY[currentDifficulty].name}`);
             } catch (error) {
-                showError('游戏初始化失败: ' + error.message);
                 console.error('初始化错误:', error);
-                throw error;
             }
         }
 
